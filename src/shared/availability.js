@@ -33,7 +33,11 @@
   };
   function ukDate(date, clock) {
     if (!date || !/^([01]\d|2[0-3]):[0-5]\d$/.test(clock)) return null;
-    const day = Date.parse(date + ' 00:00:00 GMT');
+    // The feed supplies ISO days; Webflow's fallback supplies written month names.
+    const midnight = /^\d{4}-\d{2}-\d{2}$/.test(date)
+      ? date + 'T00:00:00Z'
+      : date + ' 00:00:00 GMT';
+    const day = Date.parse(midnight);
     if (!Number.isFinite(day)) return null;
     const [h, m] = clock.split(':').map(Number),
       wall = day + (h * 60 + m) * 60000;

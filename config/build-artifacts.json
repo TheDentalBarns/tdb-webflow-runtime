@@ -34,10 +34,10 @@
       "sources": [
         "src/shared/availability.js"
       ],
-      "sha256": "c5d94442a3e79ef4ee64c824548eaa73acde0852a078c03675ef77023f85b106",
-      "raw": 6508,
-      "gzip": 2684,
-      "brotli": 2392
+      "sha256": "9cdedb6cb41234f5efc444590c01684f757809d373b6c30b97f2d0edb3429f01",
+      "raw": 6557,
+      "gzip": 2703,
+      "brotli": 2409
     },
     "dist/tdb-blog.js": {
       "sources": [
