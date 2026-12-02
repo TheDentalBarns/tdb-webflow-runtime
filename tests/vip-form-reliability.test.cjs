@@ -63,8 +63,81 @@ test('Implants is available on unrelated forms without replacing an existing sel
 for(const consent of [false,true])test('lead reporting obeys current permission: '+consent,async()=>{
  const x=setup('/');try{let sent=0;x.w.fbq=()=>sent++;x.w.TDBConsent.allows=category=>consent&&category==='performance';x.w.HTMLElement.prototype.getClientRects=()=>[{}];x.load();const done=x.w.document.querySelector('.w-form-done');done.style.display='block';await flush();assert.equal(sent,consent?1:0);x.w.TDBConsent.allows=()=>true;done.classList.add('changed');await flush();assert.equal(sent,consent?1:0,'no retroactive or duplicate lead');}finally{x.w.close();}
 });
-test('share fallback supports focused child and avoids key-repeat activation',()=>{
- const x=setup('/',markup()+'<a data-tdb-vip-share role="button" tabindex="0"><span tabindex="0">Share</span></a>');try{let shares=0;x.w.navigator.share=async()=>shares++;x.load();const child=x.w.document.querySelector('[data-tdb-vip-share] span');for(const key of ['Enter',' '])child.dispatchEvent(new x.w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));child.dispatchEvent(new x.w.KeyboardEvent('keydown',{key:' ',repeat:true,bubbles:true,cancelable:true}));assert.equal(shares,2);}finally{x.w.close();}
+test('share supports a focused child, key repeat and separate keyboard activations', async () => {
+  const x = setup('/', markup() + '<a data-tdb-vip-share role="button" tabindex="0"><span tabindex="0">Share</span></a>');
+  try {
+    const calls = [];
+    x.w.navigator.share = async data => calls.push(data.url);
+    x.load();
+    const child = x.w.document.querySelector('[data-tdb-vip-share] span');
+    const key = (value, repeat = false) => child.dispatchEvent(new x.w.KeyboardEvent('keydown', {
+      key: value, repeat, bubbles: true, cancelable: true,
+    }));
+    key('Enter');
+    key(' ');
+    await flush();
+    key(' ', true);
+    key(' ');
+    assert.deepEqual(calls, Array(2).fill('https://www.thedentalbarns.co.uk/vip/become-a-patient'));
+  } finally { x.w.close(); }
+});
+
+test('a rejected share copies only the production campaign URL and announces it in the matching form', async () => {
+  const success = '<div class="w-form-done"><a href="#" data-tdb-vip-share>Share</a></div>';
+  const x = setup('/vip/signature-assessment/?utm_source=example#vipform', markup() + success + success);
+  try {
+    const copied = [];
+    x.w.navigator.share = async () => { throw new x.w.DOMException('Blocked', 'NotAllowedError'); };
+    x.w.navigator.clipboard = { writeText: async url => copied.push(url) };
+    x.load();
+    const buttons = x.w.document.querySelectorAll('[data-tdb-vip-share]');
+    buttons[1].click();
+    await flush();
+    assert.deepEqual(copied, ['https://www.thedentalbarns.co.uk/vip/signature-assessment']);
+    assert.equal(buttons[0].parentElement.querySelector('[role="status"]'), null);
+    assert.match(buttons[1].parentElement.querySelector('[role="status"]').textContent, /link copied/i);
+  } finally { x.w.close(); }
+});
+
+test('blocked clipboard leaves a selectable link and a retry replaces the previous feedback', async () => {
+  const x = setup('/vip/instagram', markup() + '<div><button data-tdb-vip-share>Share</button></div>');
+  try {
+    x.w.navigator.canShare = () => false;
+    let shares = 0;
+    x.w.navigator.share = async () => { shares++; };
+    x.w.navigator.clipboard = { writeText: async () => { throw new Error('Unavailable'); } };
+    x.load();
+    const button = x.w.document.querySelector('[data-tdb-vip-share]');
+    button.click();
+    await flush();
+    const field = button.parentElement.querySelector('input[readonly]');
+    assert.equal(field.value, 'https://www.thedentalbarns.co.uk/vip/instagram');
+    assert.equal(field.selectionEnd - field.selectionStart, field.value.length);
+    assert.equal(x.w.document.activeElement, field);
+    x.w.navigator.clipboard.writeText = async () => {};
+    button.click();
+    await flush();
+    assert.equal(shares, 0);
+    assert.equal(button.parentElement.querySelector('input[readonly]'), null);
+    assert.equal(button.parentElement.querySelectorAll('[role="status"]').length, 1);
+  } finally { x.w.close(); }
+});
+
+test('dismissing the native sheet offers a link without changing the clipboard or stealing focus', async () => {
+  const x = setup('/vip/signature-assessment', markup() + '<div><button data-tdb-vip-share>Share</button></div>');
+  try {
+    let copies = 0;
+    x.w.navigator.clipboard = { writeText: async () => { copies++; } };
+    x.w.navigator.share = async () => { throw new x.w.DOMException('Dismissed', 'AbortError'); };
+    x.load();
+    const button = x.w.document.querySelector('[data-tdb-vip-share]');
+    button.focus();
+    button.click();
+    await flush();
+    assert.equal(copies, 0);
+    assert.ok(button.parentElement.querySelector('[data-tdb-vip-share-link]'));
+    assert.equal(x.w.document.activeElement, button);
+  } finally { x.w.close(); }
 });
 function withLoader(route,html){
  const x=setup(route,html);let calls=0,resolve,reject;const observers=[];

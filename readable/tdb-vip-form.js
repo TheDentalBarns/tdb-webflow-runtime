@@ -170,7 +170,7 @@
   }
 })();
 
-/* Shared VIP form behaviour v1.2.2. Designer owns markup and all visual states.
+/* Shared VIP form behaviour v1.2.3. Designer owns markup and all visual states.
  * Reuses TDBForms for validation/phone handling and Webflow for submission.
  * Field names, option values and attribution are preserved; native instances
  * can provide unique DOM IDs through the shared form marker.
@@ -456,27 +456,67 @@
     });
   }
 
-  async function share() {
+  async function share(trigger) {
+    if (trigger.getAttribute('aria-busy') === 'true') return;
+    trigger.setAttribute('aria-busy', 'true');
+
+    let notice = trigger.parentElement.querySelector('[data-tdb-vip-share-status]');
+    if (!notice) {
+      notice = document.createElement('div');
+      notice.setAttribute('data-tdb-vip-share-status', '');
+      notice.setAttribute('role', 'status');
+      notice.className = 'text-size-small';
+      trigger.after(notice);
+    }
+    notice.textContent = '';
+    trigger.parentElement.querySelector('[data-tdb-vip-share-link]')?.remove();
+
+    const campaignPath = /^\/vip\/[a-z0-9-]+$/.test(path) ? path : '/vip/become-a-patient';
     const data = {
       title: 'The Dental Barns',
-      text: "I've just joined the VIP Waitlist at The Dental Barns for cosmetic and restorative dental care.",
-      url: 'https://www.thedentalbarns.co.uk',
+      text: 'Join The Dental Barns VIP waiting list.',
+      url: 'https://www.thedentalbarns.co.uk' + campaignPath,
     };
-    if (navigator.share) {
+    let dismissed = false;
+    try {
       try {
-        await navigator.share(data);
+        if (navigator.share && (!navigator.canShare || navigator.canShare(data))) {
+          await navigator.share(data);
+          return;
+        }
       } catch (error) {
-        if (error.name !== 'AbortError') console.error('Share failed:', error);
+        // Aborting can also mean the device has no share targets. Offer the
+        // link without touching the clipboard when someone dismisses a sheet.
+        dismissed = error?.name === 'AbortError';
       }
-    } else {
-      window.open(
-        'https://www.facebook.com/sharer/sharer.php?u=' +
-          encodeURIComponent(data.url) +
-          '&quote=' +
-          encodeURIComponent(data.text),
-        '_blank',
-        'noopener,noreferrer',
-      );
+      if (!dismissed) {
+        try {
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(data.url);
+            notice.textContent = 'Link copied. Paste it into a message to your friend.';
+            return;
+          }
+        } catch {
+          // Embedded browsers can block both APIs. Keep the URL accessible.
+        }
+      }
+      const link = document.createElement('input');
+      link.type = 'text';
+      link.readOnly = true;
+      link.value = data.url;
+      link.className = 'form_input w-input';
+      link.setAttribute('data-tdb-vip-share-link', '');
+      link.setAttribute('aria-label', 'VIP page link to copy');
+      link.style.userSelect = 'text';
+      link.style.webkitUserSelect = 'text';
+      notice.textContent = 'Copy this link to share it with a friend.';
+      notice.after(link);
+      if (!dismissed) {
+        link.focus({ preventScroll: true });
+        link.select();
+      }
+    } finally {
+      trigger.removeAttribute('aria-busy');
     }
   }
 
@@ -493,9 +533,10 @@
     if (event.target.matches?.(SELECT)) render(event.target);
   });
   document.addEventListener('click', (event) => {
-    if (!event.target.closest?.(SHARE)) return;
+    const trigger = event.target.closest?.(SHARE);
+    if (!trigger) return;
     event.preventDefault();
-    share();
+    share(trigger);
   });
   document.addEventListener('keydown', (event) => {
     const trigger = event.target.closest?.(SHARE);
@@ -526,7 +567,7 @@
     },
   });
   window.TDBVIPForm = Object.freeze({
-    version: '1.2.2',
+    version: '1.2.3',
     refresh: () => {
       scan(document);
       document.querySelectorAll(SELECT).forEach(render);
