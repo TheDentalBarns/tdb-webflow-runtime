@@ -99,6 +99,24 @@ test('a rejected share copies only the production campaign URL and announces it 
   } finally { x.w.close(); }
 });
 
+test('a newly mounted drawer can share once even though its body contains bubbling clicks', async () => {
+  const x = setup('/vip/signature-assessment');
+  try {
+    const calls = [];
+    x.w.navigator.share = async data => calls.push(data.url);
+    x.load();
+    const drawer = x.w.document.createElement('div');
+    drawer.innerHTML = '<div class="w-form-done"><a href="#" data-tdb-vip-share><span>Share</span></a></div>';
+    drawer.addEventListener('click', event => event.stopPropagation());
+    x.w.document.body.append(drawer);
+    const event = new x.w.MouseEvent('click', { bubbles: true, cancelable: true });
+    drawer.querySelector('span').dispatchEvent(event);
+    await flush();
+    assert.equal(event.defaultPrevented, true);
+    assert.deepEqual(calls, ['https://www.thedentalbarns.co.uk/vip/signature-assessment']);
+  } finally { x.w.close(); }
+});
+
 test('blocked clipboard leaves a selectable link and a retry replaces the previous feedback', async () => {
   const x = setup('/vip/instagram', markup() + '<div><button data-tdb-vip-share>Share</button></div>');
   try {

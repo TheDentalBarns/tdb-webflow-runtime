@@ -360,12 +360,18 @@
   document.addEventListener('focusin', (event) => {
     if (event.target.matches?.(SELECT)) render(event.target);
   });
-  document.addEventListener('click', (event) => {
-    const trigger = event.target.closest?.(SHARE);
-    if (!trigger) return;
-    event.preventDefault();
-    share(trigger);
-  });
+  // The drawer contains bubbling clicks so its backdrop stays closed.
+  // Capture this explicit action while the visitor's activation is current.
+  document.addEventListener(
+    'click',
+    (event) => {
+      const trigger = event.target.closest?.(SHARE);
+      if (!trigger) return;
+      event.preventDefault();
+      share(trigger);
+    },
+    true,
+  );
   document.addEventListener('keydown', (event) => {
     const trigger = event.target.closest?.(SHARE);
     if (
