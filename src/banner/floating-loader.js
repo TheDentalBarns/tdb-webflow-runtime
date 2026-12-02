@@ -2,6 +2,8 @@
 function prepareFloatingAnnouncement() {
   (() => {
     const root = document.documentElement;
+    const campaign = document.querySelector('meta[name="tdb-vip-campaign"]')?.dataset;
+    if (campaign?.smileDesign === 'false' && campaign.signatureAssessment === 'false') return;
     const shellId = 'tdb-elfsight-timer-shell';
     const path = location.pathname.replace(/\/+$/, '') || '/';
     const revealViewports = path === '/' || path === '/location' ? 4 : 1;

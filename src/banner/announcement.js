@@ -39,9 +39,13 @@
       dataAttempts = 0,
       dataRetry = 0,
       dataState = row ? 'ready' : 'idle';
-    const signatureOnly =
-      target.dataset.announcementMode === 'signature' ||
-      /^\/services\/(?:signature-assessment|fast-track)\/?$/.test(location.pathname);
+    const campaign = document.querySelector('meta[name="tdb-vip-campaign"]')?.dataset;
+    const showSignature = campaign?.signatureAssessment !== 'false';
+    const showSmile = campaign
+      ? campaign.smileDesign === 'true'
+      : target.dataset.announcementMode !== 'signature' &&
+        !/^\/services\/(?:signature-assessment|fast-track)\/?$/.test(location.pathname);
+    const singleMessage = !showSignature || !showSmile;
     let shell = target,
       button,
       track,
@@ -56,7 +60,7 @@
       started = false,
       mode = '',
       last = '';
-    let signatureState = true,
+    let signatureState = showSignature,
       interacting = false,
       hovered = false,
       moving = false,
@@ -139,10 +143,10 @@
       swiper.setTranslate(swiper.snapGrid[swiper.snapIndex] * -1);
       swiper.transitionEnd();
       moving = false;
-      signatureState = swiper.realIndex === 0;
+      signatureState = showSignature && swiper.realIndex === 0;
     }
     function slide(direction = -1) {
-      if (moving || signatureOnly) return;
+      if (moving || singleMessage) return;
       pauseRotation();
       rotationLeft = dwell;
       if (direction < 0) swiper.slideNext();
@@ -158,7 +162,7 @@
       progress.style.strokeDashoffset = String(rotationLeft / dwell);
     }
     function rotate() {
-      if (signatureOnly || manual || gesture || interacting || moving || !isVisible()) return;
+      if (singleMessage || manual || gesture || interacting || moving || !isVisible()) return;
       ringAnimation?.cancel();
       ringAnimation = null;
       progress.style.strokeDashoffset = String(rotationLeft / dwell);
@@ -205,7 +209,7 @@
       const remaining = Math.max(0, Math.ceil((time(config.deadline) - Date.now()) / 1000)) || 0;
       mode = signatureState ? 'signature' : remaining ? 'countdown' : 'rest';
       attribute(button, 'data-mode', mode);
-      attribute(button, 'data-rotation', signatureOnly ? 'static' : manual ? 'manual' : 'auto');
+      attribute(button, 'data-rotation', singleMessage ? 'static' : manual ? 'manual' : 'auto');
       const signatureHeading = (preview ? 'Preview · ' : '') + config.signature;
       const smileHeading =
         (preview ? 'Preview · ' : '') + (remaining ? config.title : config.bookedTitle);
@@ -358,7 +362,8 @@
           openDrawer(event);
           return;
         }
-        if (!['ArrowLeft', 'ArrowRight'].includes(event.key) || moving || gesture) return;
+        if (singleMessage || !['ArrowLeft', 'ArrowRight'].includes(event.key) || moving || gesture)
+          return;
         event.preventDefault();
         manual = true;
         slide(event.key === 'ArrowLeft' ? -1 : 1);
@@ -423,7 +428,8 @@
       const viewport = shell.querySelector('.tdb-announcement-viewport');
       track = shell.querySelector('.tdb-announcement-track');
       progress = shell.querySelector('.tdb-announcement-progress');
-      if (signatureOnly) shell.querySelector('[data-message="smile"]')?.remove();
+      if (!showSmile) shell.querySelector('[data-message="smile"]')?.remove();
+      if (!showSignature) shell.querySelector('[data-message="signature"]')?.remove();
       // Avoid generic .swiper selectors: this announcement must not enter gallery focus mode.
       swiper = window.TDBSwiper.create(
         viewport,
@@ -431,14 +437,14 @@
           wrapperClass: 'tdb-announcement-track',
           slideClass: 'tdb-announcement-panel',
           slidesPerView: 1,
-          loop: !signatureOnly,
+          loop: !singleMessage,
           speed: reduceMotion() ? 0 : window.TDBMotion.defaults.base,
           threshold: 10,
           touchAngle: 45,
           touchStartPreventDefault: true,
           // A deliberate desktop drag should not require crossing half the wide banner.
           longSwipesRatio: Math.min(0.15, 40 / Math.max(1, viewport.clientWidth)),
-          allowTouchMove: !signatureOnly,
+          allowTouchMove: !singleMessage,
           a11y: false,
           keyboard: false,
           autoplay: false,
@@ -453,7 +459,7 @@
               if (swiper) render();
             },
             slideChange(instance) {
-              signatureState = instance.realIndex === 0;
+              signatureState = showSignature && instance.realIndex === 0;
             },
             transitionEnd() {
               moving = false;
@@ -576,7 +582,8 @@
       }),
     });
     active = decisionExists();
-    if (active) start();
+    if (!showSignature && !showSmile) shell.hidden = true;
+    else if (active) start();
     else events.forEach((name) => window.addEventListener(name, consentReady));
     return api;
   }

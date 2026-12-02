@@ -187,6 +187,8 @@
   const successObservers = new WeakSet();
   const originalFormCopy = new WeakMap();
   const path = location.pathname.toLowerCase().replace(/\/$/, '');
+  const assessmentOnly =
+    document.querySelector('meta[name="tdb-vip-campaign"]')?.dataset.signatureOnly === 'true';
   const acquisition =
     /^\/vip\/(?:become-a-patient|instagram|x|pinterest|youtube|facebook|google|tiktok)$/.test(path);
   const allowed = [
@@ -221,11 +223,20 @@
     ];
     return routes.find(([pattern]) => pattern.test(path))?.[1] || '';
   }
-  let preferred = allowed.includes(requested) ? requested : pageInterest();
+  let preferred = assessmentOnly
+    ? 'Signature Assessment'
+    : allowed.includes(requested)
+      ? requested
+      : pageInterest();
 
   // Retain the original controls: native option editing is not exposed by MCP.
   // This is the existing compatibility mapping, including submitted values.
   function prepareOptions(select) {
+    if (assessmentOnly) {
+      const assessment = new Option('Signature Assessment ✦', 'Signature Assessment', true, true);
+      select.replaceChildren(assessment);
+      return;
+    }
     const previous = select.value;
     const assessmentValue = (value) => /^(Fast Track|Signature Assessment(?:\s*✦)?)$/.test(value);
     const assessment = [...select.options].find((o) => assessmentValue(o.value));
@@ -290,7 +301,7 @@
       if (intro.textContent !== copy) intro.textContent = copy;
       return;
     }
-    if (acquisition) {
+    if (acquisition && !assessmentOnly) {
       const copy =
         'Your access to exclusive appointment releases and bespoke care at The Dental Barns, including Signature Assessment ✦ appointments and Smile Design consultations with Dr Keely.';
       if (intro.textContent !== copy) intro.textContent = copy;
@@ -353,8 +364,9 @@
     render(select);
   }
 
-  const drawerLabel =
-    preferred === 'Implants'
+  const drawerLabel = assessmentOnly
+    ? 'Book a Signature Assessment'
+    : preferred === 'Implants'
       ? 'Join the Implant Waiting List'
       : acquisition
         ? 'Reserve my place'
@@ -501,7 +513,10 @@
 
   window.TDBVIPInterest = Object.freeze({
     fromCalculator(value) {
-      preferred = ['Smile Design', 'Implants'].includes(value) ? value : 'Signature Assessment';
+      preferred =
+        !assessmentOnly && ['Smile Design', 'Implants'].includes(value)
+          ? value
+          : 'Signature Assessment';
       document.querySelectorAll(SELECT).forEach((select) => {
         if ([...select.options].some((option) => option.value === preferred))
           select.value = preferred;
