@@ -188,3 +188,21 @@ test('existing native drawers do not request the Home content assets',async()=>{
     assert.deepEqual(x.requests,['tdb-vip-drawer.js']);
   }finally{x.close();}
 });
+
+test('CMS drawer mounts authored copy and controls before registration and keeps field values private',async()=>{
+ const x=setup();try{
+   x.w.history.replaceState(null,'','/vip/new-campaign');
+   const inline=x.d.getElementById('VIP');
+   inline.innerHTML='<div class="vip-form_wrapper"><p data-tdb-vip-intro>New editor-written introduction</p><div class="w-form"><form id="vip-inline-form"><input name="Name" value="Never copy me"><select id="unique-inline-id" name="Treatment-Of-Interest" aria-label="Treatment of interest"><option value="">Choose from the CMS</option><option value="Implants" label="Our implant option"></option></select><input type="submit" value="Editor-written submit label"></form></div>';
+   inline.querySelector('select').value='Implants';
+   await x.w.TDBVIPDrawerLoader.prepareContent();
+   const form=x.drawer.querySelector('form'), select=form.querySelector('select');
+   assert.equal(x.drawer.querySelector('[data-tdb-vip-intro]').textContent,'New editor-written introduction');
+   assert.equal(form.querySelector('[type="submit"]').value,'Editor-written submit label');
+   assert.equal(select.id,'Drawer-Treatment-Of-Interest');assert.equal(select.options.length,2);
+   assert.equal(select.options[1].label,'Our implant option');assert.equal(select.value,'');
+   assert.equal(form.elements.Name.value,'');assert.equal(inline.querySelector('select').value,'Implants');
+   assert.equal(form.dataset.wfElementId,'1a81a875-96cc-14f3-2f27-56aec919cb8f');
+   assert.equal(typeof x.w.jQuery.data(form,'.w-form').handler,'function');
+ }finally{x.close();}
+});

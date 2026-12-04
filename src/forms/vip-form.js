@@ -1,4 +1,4 @@
-/* Shared VIP form behaviour v1.2.3. Designer owns markup and all visual states.
+/* Shared VIP form behaviour v1.3.0. Designer owns markup and all visual states.
  * Reuses TDBForms for validation/phone handling and Webflow for submission.
  * Field names, option values and attribution are preserved; native instances
  * can provide unique DOM IDs through the shared form marker.
@@ -17,8 +17,8 @@
   const path = location.pathname.toLowerCase().replace(/\/$/, '');
   const assessmentOnly =
     document.querySelector('meta[name="tdb-vip-campaign"]')?.dataset.signatureOnly === 'true';
-  const acquisition =
-    /^\/vip\/(?:become-a-patient|instagram|x|pinterest|youtube|facebook|google|tiktok)$/.test(path);
+  // The collection template publishes the campaign's wording and service choices.
+  const campaign = /^\/vip\/[^/]+$/.test(path);
   const allowed = [
     'Cosmetic Dentistry',
     'Restorative Dentistry',
@@ -129,19 +129,6 @@
       if (intro.textContent !== copy) intro.textContent = copy;
       return;
     }
-    if (acquisition && !assessmentOnly) {
-      const copy =
-        'Your access to exclusive appointment releases and bespoke care at The Dental Barns, including Signature Assessment ✦ appointments and Smile Design consultations with Dr Keely.';
-      if (intro.textContent !== copy) intro.textContent = copy;
-      const title = wrapper.querySelector('.vip-form_top .text-style-tagline');
-      if (title && title.textContent !== 'Join our VIP Waitlist')
-        title.textContent = 'Join our VIP Waitlist';
-      wrapper.querySelectorAll('input[type="submit"]').forEach((button) => {
-        if (button.value !== 'Reserve my place') button.value = 'Reserve my place';
-        if (button.defaultValue !== 'Reserve my place') button.defaultValue = 'Reserve my place';
-      });
-      return;
-    }
     const value = select.value;
     const treatments = {
       Veneers: 'porcelain veneers',
@@ -177,11 +164,11 @@
   function render(select) {
     select.classList.toggle('is-filled', !!select.value);
     select.classList.toggle('placeholder', !select.value);
-    updateIntro(select);
+    if (!campaign) updateIntro(select);
   }
 
   function initialise(select) {
-    prepareOptions(select);
+    if (!campaign) prepareOptions(select);
     if (
       !select.value &&
       !window.TDBFormsLoader?.wasEdited(select) &&
@@ -192,12 +179,11 @@
     render(select);
   }
 
-  const drawerLabel = assessmentOnly
-    ? 'Book a Signature Assessment'
-    : preferred === 'Implants'
-      ? 'Join the Implant Waiting List'
-      : acquisition
-        ? 'Reserve my place'
+  function updateDrawerLabel() {
+    if (campaign) return;
+    const drawerLabel =
+      preferred === 'Implants'
+        ? 'Join the Implant Waiting List'
         : /\/services\/smile-design$/.test(path)
           ? 'Join the Smile Design Waitlist'
           : /\/services\/(?:fast-track|signature-assessment)$/.test(path)
@@ -206,7 +192,6 @@
                 /veneers|bonding|invisalign|clear-aligners|whitening/.test(path)
               ? 'Start with a Signature Assessment ✦'
               : 'Join VIP';
-  function updateDrawerLabel() {
     const drawer = document.getElementById('tdb-vip-drawer');
     const text = drawer?.querySelector('.tdb-vip-drawer-label');
     const handle = drawer?.querySelector('.tdb-vip-drawer-handle');
@@ -401,7 +386,7 @@
     },
   });
   window.TDBVIPForm = Object.freeze({
-    version: '1.2.3',
+    version: '1.3.0',
     refresh: () => {
       scan(document);
       document.querySelectorAll(SELECT).forEach(render);

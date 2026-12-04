@@ -122,3 +122,17 @@ test('native announcement keeps its original nodes and signature-only mode', asy
     assert.equal(originalButton.dataset.rotation, 'static');
   } finally { h.close(); }
 });
+
+test('the Signature banner displays its campaign CMS heading and otherwise uses Banner Settings', async () => {
+  for (const heading of ['Our appointment heading', '']) {
+    const h = setup();
+    try {
+      const meta = h.w.document.createElement('meta');
+      meta.name = 'tdb-vip-campaign'; meta.dataset.smileDesign = 'false';
+      meta.dataset.signatureAssessment = 'true'; meta.dataset.signatureHeading = heading;
+      h.w.document.head.append(meta); h.mount(); await tick(); await tick();
+      assert.equal(h.shell.querySelector('.tdb-announcement-title').textContent, heading || data.signature);
+      assert.equal(h.shell.querySelector('[data-message="smile"]'), null);
+    } finally { h.close(); }
+  }
+});
