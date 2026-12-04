@@ -548,7 +548,8 @@
         gmpClickable: true,
         content: pin,
       });
-      owner.pinClick = owner.marker.addListener('click', () => openBusiness(owner, InfoWindow));
+      owner.pinClick = () => openBusiness(owner, InfoWindow);
+      owner.marker.addEventListener('gmp-click', owner.pinClick);
       owner.mapTypes = { AdvancedMarkerElement };
       if (owner.arrive) owner.arrive.disabled = Boolean(owner.running);
       owner.root.dataset.journeyMap = 'ready';
@@ -575,6 +576,9 @@
       });
     return owner.loading;
   }
+  function setMapType(instance, type) {
+    if (instance.getMapTypeId() !== type) instance.setMapTypeId(type);
+  }
   async function presentRoute(
     owner,
     instance,
@@ -586,7 +590,7 @@
   ) {
     const motion = window.TDBMotion;
     const direct = () => {
-      instance.setMapTypeId(type);
+      setMapType(instance, type);
       instance.fitBounds(bounds, padding);
     };
     owner.info?.close();
@@ -711,12 +715,12 @@
         animation.play();
         frame = requestAnimationFrame(step);
       });
-      if (settled()) return;
+      if (settled() || instance.getMapTypeId() === type) return;
       fade.to(owner.canvas, 0.7, motion.defaults.fadeOut);
       await wait(motion.defaults.fadeOut);
       if (settled()) return;
       // Only the map style changes here: centre and zoom are already final.
-      await wait(motion.defaults.base * 2, () => instance.setMapTypeId(type));
+      await wait(motion.defaults.base * 2, () => setMapType(instance, type));
       if (settled()) return;
       fade.to(owner.canvas, 1, motion.defaults.fadeIn);
       await wait(motion.defaults.fadeIn);
@@ -727,7 +731,9 @@
     }
   }
   function clearArrival(owner) {
-    owner.arrivalMarkers.forEach((marker) => {
+    owner.arrivalMarkers.forEach(({ marker, toggle, escape }) => {
+      marker.removeEventListener('gmp-click', toggle);
+      marker.removeEventListener('keydown', escape);
       marker.content?.getAnimations?.().forEach((animation) => animation.cancel());
       marker.map = null;
     });
@@ -915,7 +921,7 @@
       return;
     }
     if (wasArrival) {
-      owner.map.setMapTypeId('satellite');
+      setMapType(owner.map, 'satellite');
       owner.map.moveCamera?.({ center: destination, zoom: 17, tilt: 0, heading: 0 });
       return;
     }
@@ -994,7 +1000,7 @@
               easing: motion.easing('travel', 'ease'),
             });
         };
-        marker.addListener('click', () => {
+        const toggle = () => {
           const expand = content.getAttribute('aria-expanded') !== 'true';
           closeExpandedPin?.();
           closeExpandedPin = null;
@@ -1002,14 +1008,16 @@
             setExpanded(true);
             closeExpandedPin = () => setExpanded(false);
           }
-        });
-        marker.addEventListener?.('keydown', (event) => {
+        };
+        const escape = (event) => {
           if (event.key !== 'Escape') return;
           event.stopPropagation();
           closeExpandedPin?.();
           closeExpandedPin = null;
-        });
-        owner.arrivalMarkers.push(marker);
+        };
+        marker.addEventListener('gmp-click', toggle);
+        marker.addEventListener('keydown', escape);
+        owner.arrivalMarkers.push({ marker, toggle, escape });
       };
       mark(data.parking, 'Free parking', 'parking', '');
       const glassRoutes =
@@ -1228,7 +1236,7 @@
     busy(owner.canvas, false);
     busy(owner.button, false);
     owner.info?.close();
-    owner.pinClick?.remove();
+    if (owner.pinClick) owner.marker?.removeEventListener('gmp-click', owner.pinClick);
     owner.info = owner.pinClick = owner.placeFlight = null;
     if (owner.marker) owner.marker.map = null;
     if (owner.map) window.google?.maps?.event?.clearInstanceListeners(owner.map);

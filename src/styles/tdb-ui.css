@@ -640,3 +640,9 @@ html:not([data-tdb-control-motion]) [data-tdb-chevron],html:not([data-tdb-contro
     background-color: #fff !important;
   }
 }
+
+/* The review filter normally uses glass. Give the whole sheet its solid
+ * brand surface wherever the VIP policy above removes the blur. */
+[data-tdb-vip-page] [data-tdb-review-filter-panel] :is(.tdb-review-filter_surface, .tdb-review-filter_heading, .tdb-review-filter_actions) {
+  background-color: var(--base-color-brand--orange-2, #ebe2d2);
+}

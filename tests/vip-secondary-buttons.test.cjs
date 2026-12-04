@@ -22,3 +22,16 @@ test('VIP surface treatment leaves the shared secondary button and its icon to D
   assert.equal(isFlat('.ig-native_glass'), false);
   dom.window.close();
 });
+
+test('the VIP review filter gives its body and sticky bars a solid brand surface', () => {
+  const css = postcss.parse(fs.readFileSync('src/styles/tdb-vip-pages.css', 'utf8'));
+  const dom = new JSDOM('<body data-tdb-vip-page><aside data-tdb-review-filter-panel><header class="tdb-review-filter_heading"></header><main class="tdb-review-filter_surface"></main><footer class="tdb-review-filter_actions"></footer></aside></body>');
+  const doc = dom.window.document;
+  const match = (node) => css.nodes.some(rule => rule.type === 'rule' && node.matches(rule.selector) &&
+    rule.nodes.some(n => n.prop === 'background-color' && n.value === 'var(--base-color-brand--orange-2, #ebe2d2)'));
+  const surfaces = [...doc.querySelector('aside').children];
+  assert(surfaces.every(match));
+  doc.body.removeAttribute('data-tdb-vip-page');
+  assert(surfaces.every(node => !match(node)));
+  dom.window.close();
+});

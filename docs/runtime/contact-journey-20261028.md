@@ -16,6 +16,8 @@ the map then loads again under Essential only.
 
 ## Ownership
 
+The arrival view uses unlabelled satellite imagery. Opening or closing the arrival view while satellite imagery is already active keeps the same basemap. After a driving route, switching from the road map back to satellite can produce Google's console advisory about cloud styling. This is expected for that transition. The planner keeps the same map instance, route and pins.
+
 - Designer: shared structure, responsive layout, headings, form, reserved map/result geometry and colours linked to existing site variables. No inline JS/CSS patch.
 - `src/runtime/journey-loader.js`: shared registry, proximity, deferred CSS and first-submit capture/replay.
 - `src/journey/journey.js`: consent, one SDK flight, map and route lifecycle, validation/error messages, stale-result suppression, repeated-search deduplication and numeric result sequencing.

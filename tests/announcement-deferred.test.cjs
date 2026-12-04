@@ -96,6 +96,28 @@ test('deferred content retains rotation controls, countdown and VIP activation',
     button.click(); assert.equal(h.opened, button);
   } finally { h.close(); }
 });
+test('a focused announcement stays in the accessibility tree until focus leaves, and can reopen', async () => {
+  const h = setup();
+  try {
+    h.mount(); await tick(); await tick();
+    const doc = h.w.document, root = doc.documentElement;
+    const link = h.shell.querySelector('.tdb-announcement');
+    const next = doc.body.appendChild(doc.createElement('button'));
+    link.focus();
+    assert.equal(doc.activeElement, link);
+    root.classList.add('tdb-timer-hidden'); await tick();
+    assert(link.hasAttribute('inert'));
+    assert.equal(link.tabIndex, -1);
+    if (doc.activeElement === link) assert.equal(h.shell.getAttribute('aria-hidden'), 'false');
+    next.focus(); await tick();
+    assert.equal(h.shell.getAttribute('aria-hidden'), 'true');
+    root.classList.remove('tdb-timer-hidden'); await tick();
+    assert.equal(h.shell.getAttribute('aria-hidden'), 'false');
+    assert.equal(link.hasAttribute('inert'), false);
+    assert.equal(link.tabIndex, 0);
+    assert.equal(doc.activeElement, next);
+  } finally { h.close(); }
+});
 test('failed data uses existing generic fallback and online recovery updates safely', async () => {
   let fail = true;
   const h = setup({ load: () => fail ? Promise.reject(Error('offline')) : Promise.resolve({ state: 'ready', data }) });

@@ -17,7 +17,7 @@ function fixture({ allowed = true, functional = true, routeFlight, placeFlight, 
   w.openCookieSettingsPanel = () => { prompt++; };
   w.google = { maps: { event: { clearInstanceListeners() {} }, async importLibrary(kind) {
     if (kind === 'maps') return { InfoWindow: class {constructor(options){this.options=options;infos.push(this)}open(options){this.openOptions=options}close(){this.closed=true}}, Map: class { constructor(node,options) { this.options=options; maps.push(this); node.textContent = 'Google map'; } fitBounds() {this.fitted=true} getMapTypeId(){return this.type||this.options.mapTypeId} getZoom(){return this.zoom??this.options.zoom} setZoom(zoom){this.zoom=zoom} setMapTypeId(type){this.type=type} } };
-    if (kind === 'marker') return { PinElement: class {}, AdvancedMarkerElement: class extends w.EventTarget { constructor(opts) { super(); Object.assign(this, opts);markers.push(this); } addListener(event,fn){assert.equal(event,'click');this.click=fn;return {remove(){}}} } };
+    if (kind === 'marker') return { PinElement: class {}, AdvancedMarkerElement: class extends w.EventTarget { constructor(opts) { super(); Object.assign(this, opts);markers.push(this); } } };
     if (kind === 'places') return { Place: class {constructor({id}){this.id=id}async fetchFields(options){placesCalls.push(options);Object.assign(this,placeFlight?await placeFlight.promise:{displayName:'The Dental Barns',rating:4.8,userRatingCount:64})}} };
     if (kind === 'core') return { LatLngBounds: class { extend() {} } };
     if (kind === 'routes') return { Route: { computeRoutes(request) { calls.push(request); return routeFlight ? routeFlight.promise : Promise.resolve(result()); } } };
@@ -146,17 +146,17 @@ test('map starts with local satellite imagery, has no map-type dropdown and reta
 
 test('clicking the accessible pin loads only Google business rating fields and reuses the response', async()=>{
  const f=fixture();await tick();assert.equal(f.placesCalls.length,0);assert.equal(f.markers[0].gmpClickable,true);
- await f.markers[0].click();assert.equal(f.placesCalls.length,1);assert.deepEqual([...f.placesCalls[0].fields],['displayName','rating','userRatingCount']);
+ f.markers[0].dispatchEvent(new f.w.Event('gmp-click'));await tick();assert.equal(f.placesCalls.length,1);assert.deepEqual([...f.placesCalls[0].fields],['displayName','rating','userRatingCount']);
  assert.equal(f.infos[0].options.content.textContent,'(64)Google reviews');assert.match(f.infos[0].options.content.querySelector('[role=status]').getAttribute('aria-label'),/4.8 out of 5 from 64 Google reviews/);assert.equal(f.infos[0].options.content.querySelector('a img').getAttribute('alt'),'');assert.doesNotMatch(f.infos[0].options.content.textContent,/View on Google Maps|The Dental Barns/);
  assert.match(f.infos[0].options.content.querySelector('a').href,/query_place_id=verified-business/);
- await f.markers[0].click();assert.equal(f.placesCalls.length,1);assert.equal(f.infos[0].closed,true);
+ f.markers[0].dispatchEvent(new f.w.Event('gmp-click'));await tick();assert.equal(f.placesCalls.length,1);assert.equal(f.infos[0].closed,true);
  f.close();
 });
 
 test('consent withdrawal closes the pin and suppresses a late Google rating response', async()=>{
- const flight=deferred(),f=fixture({placeFlight:flight});await tick();const pending=f.markers[0].click();await tick();
- f.permission(false);flight.resolve({displayName:'The Dental Barns',rating:5,userRatingCount:60});await pending;
- assert.equal(f.infos[0].closed,true);assert.doesNotMatch(f.infos[0].options.content.textContent,/60 Google reviews/);f.close();
+ const flight=deferred(),f=fixture({placeFlight:flight});await tick();f.markers[0].dispatchEvent(new f.w.Event('gmp-click'));await tick();
+ f.permission(false);flight.resolve({displayName:'The Dental Barns',rating:5,userRatingCount:60});await tick();
+ assert.equal(f.infos[0].closed,true);assert.doesNotMatch(f.infos[0].options.content.textContent,/60 Google reviews/);f.markers[0].dispatchEvent(new f.w.Event('gmp-click'));await tick();assert.equal(f.infos[0].closed,true);f.close();
 });
 
 test('journey supplies one continuous descending sequence from authored zero with fixed units and accurate accessible results', async () => {
@@ -252,7 +252,7 @@ test('unavailable projection falls back to a correct static route rather than re
 test('shared reduced motion bypasses the staged camera and missing native business identity keeps the useful link',async()=>{
  const f=cameraFixture();f.w.TDBMotion.reduced.matches=true;await f.w.TDBJourney.submit(f.root,'Tamworth');
  assert.equal(f.maps[0].zoom,undefined);assert.equal(f.maps[0].type,'roadmap');assert.equal(f.timers.size,0);assert.deepEqual(f.fades,[]);
- delete f.root.dataset.tdbMapsPlaceId;await f.markers[0].click();assert.equal(f.placesCalls.length,0);
+ delete f.root.dataset.tdbMapsPlaceId;f.markers[0].dispatchEvent(new f.w.Event('gmp-click'));await tick();assert.equal(f.placesCalls.length,0);
  assert.match(f.infos[0].options.content.textContent,/Rating unavailable/);f.close();
 });
 
@@ -288,6 +288,20 @@ test('consent replay preserves the chosen departure and road preference',async()
  await f.w.TDBJourney.submit(f.root,'Tamworth',{later:true,when:'2027-07-15T10:00',avoid:true});
  f.permission(true);await tick();await tick();
  assert.equal(f.calls.length,1);assert.equal(f.calls[0].routeModifiers.avoidHighways,true);assert.equal(f.calls[0].departureTime.toISOString(),'2027-07-15T09:00:00.000Z');f.close();
+});
+test('arrival and surroundings do not reselect the active satellite basemap',async()=>{
+ const f=fixture({options:true});
+ try {
+  await tick();const map=f.maps[0],changes=[],setType=map.setMapTypeId.bind(map);
+  map.setMapTypeId=type=>{changes.push(type);setType(type)};
+  const button=f.root.querySelector('[data-tdb-journey-arrive]');
+  button.click();await tick();await tick();assert.equal(button.getAttribute('aria-pressed'),'true');
+  button.click();await tick();await tick();assert.equal(button.getAttribute('aria-pressed'),'false');
+  assert.equal(map.getMapTypeId(),'satellite');assert.deepEqual(changes,[]);assert.equal(f.maps.length,1);
+  await f.w.TDBJourney.submit(f.root,'Tamworth');assert.deepEqual(changes,['roadmap']);
+  button.click();await tick();await tick();button.click();await tick();await tick();
+  assert.deepEqual(changes,['roadmap','satellite','roadmap']);assert.equal(f.calls.length,1);
+ } finally {f.close()}
 });
 test('arrival reuses one map, restores the existing route without another API call and tears down overlays',async()=>{
  const f=fixture({options:true});await f.w.TDBJourney.submit(f.root,'Tamworth');
@@ -416,11 +430,11 @@ test('arrival circles toggle accessible labels, keep one label open and close wi
  const coffeeMarker=f.markers.find(m=>m.content?.dataset?.kind==='coffee'),coffee=coffeeMarker.content;
  assert.equal(coffee.tagName,'SPAN');assert.equal(coffeeMarker.gmpClickable,true);assert.equal(coffee.getAttribute('aria-label'),'LB’s Coffee Shop');
  const parkingMarker=f.markers.find(m=>m.content?.dataset?.kind==='parking'),parking=parkingMarker.content;
- assert.equal(parking.textContent,'');parkingMarker.click();assert.equal(parking.textContent,'Free parking');
- coffeeMarker.click();assert.equal(parking.textContent,'');assert.equal(coffee.getAttribute('aria-expanded'),'true');assert.equal(coffee.textContent,'LB’s Coffee Shop');
- walkMarker.click();assert.equal(coffee.getAttribute('aria-expanded'),'false');assert.equal(coffee.textContent,'');assert.equal(walk.getAttribute('aria-expanded'),'true');
- walkMarker.click();assert.equal(walk.textContent,'');
- coffeeMarker.click();coffeeMarker.dispatchEvent(new f.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal(coffee.getAttribute('aria-expanded'),'false');
+ assert.equal(parking.textContent,'');parkingMarker.dispatchEvent(new f.w.Event('gmp-click'));assert.equal(parking.textContent,'Free parking');
+ coffeeMarker.dispatchEvent(new f.w.Event('gmp-click'));assert.equal(parking.textContent,'');assert.equal(coffee.getAttribute('aria-expanded'),'true');assert.equal(coffee.textContent,'LB’s Coffee Shop');
+ walkMarker.dispatchEvent(new f.w.Event('gmp-click'));assert.equal(coffee.getAttribute('aria-expanded'),'false');assert.equal(coffee.textContent,'');assert.equal(walk.getAttribute('aria-expanded'),'true');
+ walkMarker.dispatchEvent(new f.w.Event('gmp-click'));assert.equal(walk.textContent,'');
+ coffeeMarker.dispatchEvent(new f.w.Event('gmp-click'));coffeeMarker.dispatchEvent(new f.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal(coffee.getAttribute('aria-expanded'),'false');
  assert.equal(f.calls.length,0);f.close();
 });
 
