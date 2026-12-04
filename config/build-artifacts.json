@@ -793,10 +793,10 @@
         "src/forms/forms.js",
         "src/forms/vip-form.js"
       ],
-      "sha256": "0429e35296f6b2415d01673aa4c2df48686e21bae9d400a22b6c1b819d948f72",
-      "raw": 11776,
-      "gzip": 4214,
-      "brotli": 3669
+      "sha256": "1467437b99249aac288a6ebbdc7478fd6af2c91741690696245790e4f699d8d6",
+      "raw": 11710,
+      "gzip": 4225,
+      "brotli": 3672
     }
   }
 }

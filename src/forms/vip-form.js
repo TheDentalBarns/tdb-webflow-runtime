@@ -15,10 +15,12 @@
   const successObservers = new WeakSet();
   const originalFormCopy = new WeakMap();
   const path = location.pathname.toLowerCase().replace(/\/$/, '');
-  const assessmentOnly =
-    document.querySelector('meta[name="tdb-vip-campaign"]')?.dataset.signatureOnly === 'true';
   // The collection template publishes the campaign's wording and service choices.
   const campaign = /^\/vip\/[^/]+$/.test(path);
+  const nativeChoices = campaign && document.querySelector('#vip-inline-form select');
+  const assessmentOnly =
+    nativeChoices?.options?.length === 1 &&
+    nativeChoices.options[0].value === 'Signature Assessment';
   const allowed = [
     'Cosmetic Dentistry',
     'Restorative Dentistry',
@@ -60,11 +62,6 @@
   // Retain the original controls: native option editing is not exposed by MCP.
   // This is the existing compatibility mapping, including submitted values.
   function prepareOptions(select) {
-    if (assessmentOnly) {
-      const assessment = new Option('Signature Assessment ✦', 'Signature Assessment', true, true);
-      select.replaceChildren(assessment);
-      return;
-    }
     const previous = select.value;
     const assessmentValue = (value) => /^(Fast Track|Signature Assessment(?:\s*✦)?)$/.test(value);
     const assessment = [...select.options].find((o) => assessmentValue(o.value));
@@ -179,19 +176,20 @@
     render(select);
   }
 
+  const drawerLabel = campaign
+    ? null
+    : preferred === 'Implants'
+      ? 'Join the Implant Waiting List'
+      : /\/services\/smile-design$/.test(path)
+        ? 'Join the Smile Design Waitlist'
+        : /\/services\/(?:fast-track|signature-assessment)$/.test(path)
+          ? 'Secure your appointment'
+          : /\/(?:treatments|areas|pricing)\//.test(path) &&
+              /veneers|bonding|invisalign|clear-aligners|whitening/.test(path)
+            ? 'Start with a Signature Assessment ✦'
+            : 'Join VIP';
   function updateDrawerLabel() {
-    if (campaign) return;
-    const drawerLabel =
-      preferred === 'Implants'
-        ? 'Join the Implant Waiting List'
-        : /\/services\/smile-design$/.test(path)
-          ? 'Join the Smile Design Waitlist'
-          : /\/services\/(?:fast-track|signature-assessment)$/.test(path)
-            ? 'Secure your appointment'
-            : /\/(?:treatments|areas|pricing)\//.test(path) &&
-                /veneers|bonding|invisalign|clear-aligners|whitening/.test(path)
-              ? 'Start with a Signature Assessment ✦'
-              : 'Join VIP';
+    if (!drawerLabel) return;
     const drawer = document.getElementById('tdb-vip-drawer');
     const text = drawer?.querySelector('.tdb-vip-drawer-label');
     const handle = drawer?.querySelector('.tdb-vip-drawer-handle');
