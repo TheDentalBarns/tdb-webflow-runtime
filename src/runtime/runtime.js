@@ -270,9 +270,23 @@
     mounted.forEach((owner) => owner.destroy());
     mounted.clear();
   }
+  // Only the campaign consent button owns this one-shot request. Promote the three
+  // existing owners before render/idle scheduling, without loading anything on Home.
+  function joinVIP() {
+    const finish = window.CookieScript?.instance?.vipIntent;
+    if (!finish) return;
+    try {
+      prepareFormsLoader();
+      prepareVIPFocus();
+      prepareVIPDrawerLoader().join(finish);
+    } catch {
+      finish();
+    }
+  }
   const api = Object.freeze({
     version: '1.5.0',
     refresh,
+    joinVIP,
     enhanceNavbar,
     schedule: background,
     count: () => mounted.size,
@@ -303,6 +317,7 @@
     );
   // The consent handoff occurs after DOM preparation. Keep direct loading safe too.
   function start() {
+    joinVIP();
     if (typeof createHomePaintWindow === 'function') homePaintWindow = createHomePaintWindow();
     if (typeof createHomeScrollTest === 'function') homeScrollTest = createHomeScrollTest();
     window.TDBHoldAudioLoader?.start();

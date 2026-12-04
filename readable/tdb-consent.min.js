@@ -15,26 +15,27 @@
   const subscribers = new Set();
   let decisionKey = '',
     videoPresent = false,
-    videoFlight = null,
     pendingVideo = null;
   const videoSelector =
     '[data-vimeo-hero-shell],[data-vimeo-ambient-init],[data-vimeo-content-init]';
   const quoteSelector = '[data-tdb-team-quotes][data-tdb-team-cms]';
-  let quotePresent = false,
-    quoteFlight = null;
+  let quotePresent = false;
   const pendingQuotes = new Map();
   // The journey planner is available after either cookie choice, including
   // essential-only. Before a decision, its reserved space opens the banner.
   const mapGates = new Map();
-  const mapGateAttributes = ['role', 'tabindex', 'aria-label', 'aria-haspopup'];
+  const mapGateAttributes = {
+    role: 'button',
+    tabindex: '0',
+    'aria-label': 'Choose cookie preferences to use the interactive map',
+    'aria-haspopup': 'dialog',
+  };
   function syncMapGates() {
     const blocked = !allows();
     for (const [canvas, original] of mapGates) {
       if (blocked) {
-        canvas.setAttribute('role', 'button');
-        canvas.setAttribute('tabindex', '0');
-        canvas.setAttribute('aria-label', 'Choose cookie preferences to use the interactive map');
-        canvas.setAttribute('aria-haspopup', 'dialog');
+        for (const [name, value] of Object.entries(mapGateAttributes))
+          canvas.setAttribute(name, value);
       } else if (canvas.getAttribute('aria-haspopup') === 'dialog') {
         for (const [name, value] of original)
           if (value === null) canvas.removeAttribute(name);
@@ -56,33 +57,26 @@
     canvas.focus({ preventScroll: true });
     showCookieSettings();
   }
-  let runtimeFlight = null,
-    runtimeReady = false,
-    runtimeAttempts = 0,
-    runtimeRetry = 0;
+  let runtimeRequested = false,
+    runtimeAttempts = 0;
   function releaseRuntime() {
-    if (!gatesReady || !allows() || window.CookieScript?.instance?.isOpen?.()) return;
-    if (runtimeReady || runtimeFlight || runtimeRetry || runtimeAttempts >= 2) return;
+    if (runtimeRequested || !gatesReady || !allows() || window.CookieScript?.instance?.isOpen?.())
+      return;
+    runtimeRequested = true;
     runtimeAttempts++;
-    runtimeFlight = (async () => {
-      if (!window.TDBModules) throw Error('Shared registry unavailable');
+    (async () => {
       await window.TDBModules.load(new URL('tdb-runtime.js', base).href, {
         attribute: 'data-tdb-runtime',
         ready: () => typeof window.TDBRuntime?.refresh === 'function',
       });
-      runtimeReady = true;
-    })()
-      .catch((error) => {
-        console.warn('TDB Runtime handoff failed:', error);
-        if (runtimeAttempts < 2)
-          runtimeRetry = setTimeout(() => {
-            runtimeRetry = 0;
-            releaseRuntime();
-          }, 1000);
-      })
-      .finally(() => {
-        runtimeFlight = null;
-      });
+    })().catch((error) => {
+      console.warn('TDB Runtime handoff failed:', error);
+      if (runtimeAttempts < 2)
+        setTimeout(() => {
+          runtimeRequested = false;
+          releaseRuntime();
+        }, 1000);
+    });
   }
 
   // One permission boundary. A category alone is not a valid saved decision.
@@ -126,36 +120,49 @@
     markVideo(pendingVideo, 'idle');
     pendingVideo = null;
   }
-  function releaseVideo() {
-    if (!videoPresent || !allows('functionality')) return Promise.resolve(null);
-    if (videoFlight) return videoFlight;
-    videoFlight = (async () => {
-      if (!window.TDBModules) throw new Error('Shared dependency registry unavailable');
-      await window.TDBModules.load(new URL('tdb-vimeo-loader.js', base), {
-        attribute: 'data-tdb-vimeo-loader',
-        ready: () => !!window.TDBVimeoLoader,
-        timeout: 15000,
-      });
+  // Both consent-controlled features share the same registry and retry lifetime.
+  // Each still owns its permission gate and the work to replay after loading.
+  function feature(file, marker, owner, enabled, activate, reset, timeout) {
+    let flight;
+    return () => {
+      if (!enabled()) return Promise.resolve(null);
+      return (flight ||= (async () => {
+        await window.TDBModules.load(new URL(file, base), {
+          attribute: 'data-tdb-' + marker,
+          ready: () => !!window[owner],
+          timeout,
+        });
+        return activate(window[owner]);
+      })()
+        .catch((error) => {
+          reset();
+          console.warn(error.message);
+          return null;
+        })
+        .finally(() => {
+          flight = null;
+        }));
+    };
+  }
+  const releaseVideo = feature(
+    'tdb-vimeo-loader.js',
+    'vimeo-loader',
+    'TDBVimeoLoader',
+    () => videoPresent && allows('functionality'),
+    async (loader) => {
       if (!allows('functionality')) return null;
       while (pendingVideo && allows('functionality')) {
         const target = pendingVideo;
         pendingVideo = null;
         if (!target.isConnected) continue;
         target.querySelector('[data-vimeo-control="play"]')?.setAttribute('aria-busy', 'false');
-        await window.TDBVimeoLoader.play(target);
+        await loader.play(target);
       }
-      return window.TDBVimeoLoader;
-    })()
-      .catch((error) => {
-        clearVideo();
-        console.warn(error.message);
-        return null;
-      })
-      .finally(() => {
-        videoFlight = null;
-      });
-    return videoFlight;
-  }
+      return loader;
+    },
+    clearVideo,
+    15000,
+  );
   function settle() {
     if (!gatesReady) return;
     syncMapGates();
@@ -179,17 +186,12 @@
   }
   // Owner quotes are a local enhancement: either saved choice releases their
   // proximity observer. Explicit interaction can start just that quote sooner.
-  function releaseQuotes() {
-    if (!quotePresent || (!allows() && !pendingQuotes.size)) return Promise.resolve(null);
-    if (quoteFlight) return quoteFlight;
-    quoteFlight = (async () => {
-      if (!window.TDBModules) throw new Error('Shared dependency registry unavailable');
-      // Reviews use this same canonical URL, so concurrent consumers share one request.
-      await window.TDBModules.load(new URL('tdb-quote-carousel.js', base), {
-        attribute: 'data-tdb-team-quote-runtime',
-        ready: () => !!window.TDBQuoteCarousel,
-      });
-      const quotes = window.TDBQuoteCarousel;
+  const releaseQuotes = feature(
+    'tdb-quote-carousel.js',
+    'team-quote-runtime',
+    'TDBQuoteCarousel',
+    () => quotePresent && (allows() || pendingQuotes.size),
+    async (quotes) => {
       if (allows()) quotes.refresh();
       while (pendingQuotes.size) {
         const [root, keys] = pendingQuotes.entries().next().value;
@@ -197,17 +199,9 @@
         if (root.isConnected) await quotes.activate(root, keys);
       }
       return quotes;
-    })()
-      .catch((error) => {
-        pendingQuotes.clear();
-        console.warn(error.message);
-        return null;
-      })
-      .finally(() => {
-        quoteFlight = null;
-      });
-    return quoteFlight;
-  }
+    },
+    () => pendingQuotes.clear(),
+  );
   function quoteIntent(event) {
     const root = event.target.closest?.(quoteSelector);
     if (!root || window.TDBQuoteCarousel?.isMounted(root)) return;
@@ -254,7 +248,7 @@
     document.querySelectorAll('[data-tdb-journey-map]').forEach((canvas) => {
       mapGates.set(
         canvas,
-        mapGateAttributes.map((name) => [name, canvas.getAttribute(name)]),
+        Object.keys(mapGateAttributes).map((name) => [name, canvas.getAttribute(name)]),
       );
     });
     if (mapGates.size) {
@@ -302,9 +296,7 @@
       performanceScripts.set(key, entry);
     }
     if (
-      entry.status === 'requested' ||
-      entry.status === 'loaded' ||
-      entry.status === 'existing' ||
+      !['idle', 'failed'].includes(entry.status) ||
       entry.retryTimer ||
       entry.attempts >= MAX_SCRIPT_ATTEMPTS
     )
@@ -329,17 +321,16 @@
     entry.attempts++;
     state[key] = true;
 
-    function cleanup() {
-      script.removeEventListener('load', loaded);
-      script.removeEventListener('error', failed);
+    function settle() {
+      script.onload = script.onerror = null;
     }
-    function loaded() {
-      cleanup();
+    script.onload = () => {
+      settle();
       script.dataset.tdbLoaded = 'true';
       entry.status = 'loaded';
-    }
-    function failed() {
-      cleanup();
+    };
+    script.onerror = () => {
+      settle();
       script.remove();
       state[key] = false;
       entry.status = 'failed';
@@ -350,9 +341,7 @@
           requestPerformanceScript(key, src, marker);
         }, SCRIPT_RETRY_DELAY);
       }
-    }
-    script.addEventListener('load', loaded);
-    script.addEventListener('error', failed);
+    };
     document.head.appendChild(script);
   }
 
@@ -448,20 +437,15 @@
       showCookieSettings();
     });
 
-    window.addEventListener('CookieScriptLoaded', handleCookieScriptReady);
-
-    window.addEventListener('CookieScriptAccept', handleCookieScriptReady);
-    window.addEventListener('CookieScriptAcceptAll', handleCookieScriptReady);
-
-    window.addEventListener('CookieScriptCategory-performance', loadPerformanceScripts);
-
-    window.addEventListener('CookieScriptReject', settle);
-    window.addEventListener('CookieScriptClose', settle);
-    [
-      'CookieScriptCurrentState',
-      'CookieScriptAcceptSelection',
-      'CookieScriptCategory-functionality',
-    ].forEach((type) => window.addEventListener(type, settle));
+    const listen = (events, handler) => {
+      for (const name of events) window.addEventListener('CookieScript' + name, handler);
+    };
+    listen(['Loaded', 'Accept', 'AcceptAll'], handleCookieScriptReady);
+    listen(['Category-performance'], loadPerformanceScripts);
+    listen(
+      ['Reject', 'Close', 'CurrentState', 'AcceptSelection', 'Category-functionality'],
+      settle,
+    );
   }
 
   bindEvents();

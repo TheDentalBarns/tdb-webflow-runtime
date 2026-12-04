@@ -66,6 +66,26 @@
   const label = drawer.querySelector('.tdb-vip-drawer-label');
   const body = drawer.querySelector('.tdb-vip-drawer-body');
   if (!handle || !label || !body) return;
+  // Keep native checkbox interaction with the mounted drawer. Its concealed
+  // controls need no pointer or focus listeners before the shell is ready.
+  if (drawer.dataset.tdbVipNative === '1') {
+    function sync() {
+      for (const input of drawer.querySelectorAll('input[type=checkbox]')) {
+        const icon = input.closest('.w-checkbox')?.querySelector('.tdb-vip-checkbox');
+        icon?.classList.toggle('is-vip-checked', input.checked);
+        icon?.classList.toggle('is-vip-focused', document.activeElement === input);
+      }
+    }
+    sync();
+    window.addEventListener('pageshow', sync);
+    for (const type of ['change', 'focusin', 'focusout', 'reset']) {
+      drawer.addEventListener(type, (event) => {
+        if (type === 'reset' || (type === 'focusout' && event.target.type === 'checkbox'))
+          queueMicrotask(sync);
+        else if (event.target.type === 'checkbox') sync();
+      });
+    }
+  }
   const introduction = document.querySelector('[data-tdb-stepped-intro]');
   const originalVisibility = drawer.style.visibility;
   let introductionEnd = 0;
@@ -87,11 +107,13 @@
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isAndroid = /Android/i.test(ua);
   const fieldSelector =
-    'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="reset"]),textarea,select';
+    'input:not([type=hidden],[type=checkbox],[type=radio],[type=submit],[type=button],[type=reset]),textarea,select';
   const isField = (node) => Boolean(node?.matches?.(fieldSelector));
-  const activeField = () =>
-    isField(document.activeElement) && drawer.contains(document.activeElement);
-  const isVipHash = () => /^#vip/i.test(location.hash || '');
+  const activeField = () => {
+    const field = document.activeElement;
+    return isField(field) && drawer.contains(field) ? field : null;
+  };
+  const isVipHash = () => /^#vip/i.test(location.hash);
   const nestedConsentOpen = () =>
     window.CookieScript?.instance?.isOpen?.() ??
     Boolean(document.querySelector('#tdb-consent-root.is-consent-active'));
@@ -115,14 +137,16 @@
   let tick = 0;
   let near = 0;
   let timer = 0;
-  let lastY = Math.max(scrollY, html.scrollTop, 0);
+  const pageY = () => Math.max(scrollY, html.scrollTop, 0);
+  let lastY = pageY();
   let routeY = lastY;
   let awayLocked = false;
   let openedFromNativeMenu = false;
   let keyboardMoving = false;
   let keyboardTimer = 0;
   let lastWidth = innerWidth;
-  let lastMode = mobileQuery.matches ? 'mobile' : 'desktop';
+  const readMode = () => (mobileQuery.matches ? 'mobile' : 'desktop');
+  let lastMode = readMode();
   let releaseScroll = null;
   let opening = null;
   let pendingOpen = false;
@@ -139,18 +163,16 @@
     }
   }
 
-  const pageY = () => Math.max(scrollY, html.scrollTop, 0);
   const withinIntroduction = (y = pageY()) => Boolean(introduction && y < introductionEnd);
   function syncIntroVisibility() {
     if (!introduction) return;
     // Suppress automatic chrome throughout the intro, including the last
     // screen's exit. An explicit Join VIP action can still open the drawer.
-    const visibility =
-      withinIntroduction() && state !== 2 && state !== 3 ? 'hidden' : originalVisibility;
+    const visibility = withinIntroduction() && state < 2 ? 'hidden' : originalVisibility;
     if (drawer.style.visibility !== visibility) drawer.style.visibility = visibility;
   }
   function holdIntroduction(y) {
-    if (!withinIntroduction(y) || state === 2 || state === 3) {
+    if (!withinIntroduction(y) || state >= 2) {
       syncIntroVisibility();
       return false;
     }
@@ -181,20 +203,18 @@
   }
 
   function visualTop() {
-    if (!mobileQuery.matches || !window.visualViewport || state !== 2) {
-      drawer.style.setProperty('--tdb-vip-visual-top', '0px');
-      return;
-    }
-    const top = Math.max(0, Math.min(window.visualViewport.offsetTop || 0, 72));
+    const top =
+      mobileQuery.matches && state === 2
+        ? Math.max(0, Math.min(window.visualViewport?.offsetTop || 0, 72))
+        : 0;
     drawer.style.setProperty('--tdb-vip-visual-top', `${top}px`);
   }
 
   function blurField() {
-    const active = document.activeElement;
-    if (isField(active) && drawer.contains(active)) active.blur();
+    activeField()?.blur();
   }
 
-  function keyboardGrace(ms = 700) {
+  function keyboardGrace(ms = isAndroid ? 1000 : 700) {
     keyboardMoving = true;
     clearTimeout(keyboardTimer);
     keyboardTimer = setTimeout(() => {
@@ -205,20 +225,11 @@
   function nativeMenuOpen() {
     const button = document.querySelector('.navbar10_menu-button,.w-nav-button');
     const menu = document.querySelector('.navbar10_menu,.w-nav-menu');
+    if (button?.matches('.w--open,[aria-expanded=true]') || menu?.matches('.w--open')) return true;
     const overlay = document.querySelector('.w-nav-overlay');
-    if (
-      button &&
-      (button.classList.contains('w--open') || button.getAttribute('aria-expanded') === 'true')
-    )
-      return true;
-    if (menu?.classList.contains('w--open')) return true;
-    if (overlay) {
-      const rect = overlay.getBoundingClientRect();
-      const styles = getComputedStyle(overlay);
-      if (styles.display !== 'none' && styles.visibility !== 'hidden' && rect.height > 20)
-        return true;
-    }
-    return false;
+    if (!overlay || overlay.getBoundingClientRect().height <= 20) return false;
+    const styles = getComputedStyle(overlay);
+    return styles.display !== 'none' && styles.visibility !== 'hidden';
   }
 
   function setAway(on) {
@@ -227,15 +238,9 @@
       openedFromNativeMenu = false;
       return;
     }
-    if (on) {
-      awayLocked = true;
-      if (openedFromNativeMenu || nativeMenuOpen()) html.classList.remove('tdb-vip-menu-away');
-      else html.classList.add('tdb-vip-menu-away');
-      return;
-    }
-    awayLocked = false;
-    openedFromNativeMenu = false;
-    html.classList.remove('tdb-vip-menu-away');
+    awayLocked = on;
+    if (!on) openedFromNativeMenu = false;
+    html.classList.toggle('tdb-vip-menu-away', on && !openedFromNativeMenu && !nativeMenuOpen());
   }
 
   // Form wording, defaults and field states have one owner.
@@ -251,11 +256,11 @@
     handle.setAttribute('aria-expanded', state === 2 ? 'true' : 'false');
 
     if (desktopQuery.matches) {
-      html.classList.toggle('tdb-vip-desktop-open', state === 2 || state === 3);
-      html.classList.toggle('tdb-vip-menu-away', state === 2 || state === 3);
+      html.classList.toggle('tdb-vip-desktop-open', state >= 2);
+      html.classList.toggle('tdb-vip-menu-away', state >= 2);
     } else {
       html.classList.remove('tdb-vip-desktop-open');
-      if (state === 2 || state === 3) setAway(true);
+      if (state >= 2) setAway(true);
     }
   }
 
@@ -273,10 +278,8 @@
     releaseScroll = null;
     guardInput(false);
     drawer.style.setProperty('--tdb-vip-visual-top', '0px');
-    drawer.classList.remove('is-peeking', 'is-open', 'is-closing');
-    syncIntroVisibility();
-    handle.setAttribute('aria-expanded', 'false');
-    html.classList.remove('tdb-vip-desktop-open', 'tdb-vip-menu-away');
+    render();
+    html.classList.remove('tdb-vip-menu-away');
     lastY = routeY = pageY();
     lenis('start');
     lenis('resize');
@@ -331,7 +334,7 @@
     // Native display:none keeps these lazy images out of the initial fetch.
     // Release once, before measuring/opening; preserve artwork during closing.
     drawer.querySelector('.tdb-vip-barns')?.classList.remove('is-vip-artwork-pending');
-    if (state !== 2 && state !== 3) panelMotion.prepare();
+    if (state < 2) panelMotion.prepare();
     lastY = pageY();
     state = 2;
     // The native mobile menu can still own a lock. Register this drawer as an
@@ -340,38 +343,28 @@
     guardInput(true);
     drawer.scrollTop = 0;
 
-    if (mobileQuery.matches) {
-      openedFromNativeMenu = nativeMenuOpen();
-      render();
-      visualTop();
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          refresh();
-          lenis('start');
-          lenis('resize');
-        }),
-      );
-      return;
-    }
-
+    const mobile = mobileQuery.matches;
+    if (mobile) openedFromNativeMenu = nativeMenuOpen();
     render();
-    lenis('stop');
+    if (mobile) visualTop();
+    else lenis('stop');
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         refresh();
-        drawer.scrollTop = 0;
+        if (mobile) {
+          lenis('start');
+          lenis('resize');
+        } else drawer.scrollTop = 0;
       }),
     );
   }
 
   function restorePageY(y) {
     try {
-      if (window.lenis && typeof window.lenis.scrollTo === 'function')
-        window.lenis.scrollTo(y, { immediate: true, force: true });
-      else scrollTo(0, y);
-    } catch (error) {
-      scrollTo(0, y);
-    }
+      if (typeof window.lenis?.scrollTo === 'function')
+        return window.lenis.scrollTo(y, { immediate: true, force: true });
+    } catch {}
+    scrollTo(0, y);
   }
 
   function routeVipHash() {
@@ -386,29 +379,8 @@
     return true;
   }
 
-  function mobileScrollCheck() {
-    const y = pageY();
-    if (holdIntroduction(y) || holdPendingOpen(y)) return;
-    const delta = y - lastY;
-    if (delta > 0) {
-      up = 0;
-      down += delta;
-      if (down > DOWN_THRESHOLD && state === 1) reset();
-    } else if (delta < 0) {
-      down = 0;
-      up += Math.abs(delta);
-      if (awayLocked && up > 40 && state === 0) setAway(false);
-      if (up > UP_THRESHOLD && y > innerHeight * 0.5 && state === 0 && !near) peek();
-    }
-    if (y <= innerHeight * 0.5) reset();
-    if (y <= 40 && awayLocked) setAway(false);
-    if (near && state !== 2 && state !== 3) reset();
-    lastY = y;
-    tick = 0;
-  }
-
-  function desktopScrollCheck() {
-    if (state === 2 || state === 3) {
+  function scrollCheck(mobile) {
+    if (!mobile && state >= 2) {
       tick = 0;
       return;
     }
@@ -421,11 +393,13 @@
       if (down > DOWN_THRESHOLD && state === 1) reset();
     } else if (delta < 0) {
       down = 0;
-      up += Math.abs(delta);
+      up -= delta;
+      if (mobile && awayLocked && up > 40 && state === 0) setAway(false);
       if (up > UP_THRESHOLD && y > innerHeight * 0.5 && state === 0 && !near) peek();
     }
-    if (y <= innerHeight * 0.5 && state !== 0) reset();
-    if (near && state !== 0) reset();
+    if (y <= innerHeight * 0.5 && (mobile || state !== 0)) reset();
+    if (mobile && y <= 40 && awayLocked) setAway(false);
+    if (near && (mobile ? state < 2 : state !== 0)) reset();
     lastY = y;
     tick = 0;
   }
@@ -447,10 +421,10 @@
     'scroll',
     () => {
       if (desktopQuery.matches) {
-        if (!isVipHash() && state !== 2 && state !== 3) routeY = pageY();
+        if (!isVipHash() && state < 2) routeY = pageY();
         if (state === 2 || tick) return;
         tick = 1;
-        requestAnimationFrame(desktopScrollCheck);
+        requestAnimationFrame(() => scrollCheck(false));
         return;
       }
 
@@ -461,7 +435,7 @@
       }
       if (tick) return;
       tick = 1;
-      requestAnimationFrame(mobileScrollCheck);
+      requestAnimationFrame(() => scrollCheck(true));
     },
     { passive: true },
   );
@@ -483,12 +457,9 @@
     window.visualViewport.addEventListener('scroll', visualTop, { passive: true });
   }
 
-  ['mousedown', 'touchstart', 'click'].forEach((eventName) =>
-    body.addEventListener(eventName, (event) => event.stopPropagation(), { passive: true }),
-  );
-  ['touchmove', 'wheel'].forEach((eventName) =>
-    body.addEventListener(eventName, (event) => event.stopPropagation(), { passive: true }),
-  );
+  for (const type of ['mousedown', 'touchstart', 'click', 'touchmove', 'wheel']) {
+    body.addEventListener(type, (event) => event.stopPropagation(), { passive: true });
+  }
 
   drawer.addEventListener(
     'focusin',
@@ -518,7 +489,7 @@
   drawer.addEventListener(
     'focusout',
     (event) => {
-      if (mobileQuery.matches && isField(event.target)) keyboardGrace(isAndroid ? 1000 : 700);
+      if (mobileQuery.matches && isField(event.target)) keyboardGrace();
     },
     true,
   );
@@ -532,7 +503,7 @@
       );
       if (keep) return;
       blurField();
-      keyboardGrace(isAndroid ? 1000 : 700);
+      keyboardGrace();
     },
     { passive: true, capture: true },
   );
@@ -540,43 +511,30 @@
   document.addEventListener(
     'click',
     (event) => {
+      const stop = () => {
+        event.preventDefault();
+        event.stopPropagation();
+      };
       if (
-        !mobileQuery.matches ||
-        state !== 2 ||
-        nestedConsentOpen() ||
-        drawer.contains(event.target)
-      )
-        return;
-      blurField();
-      keyboardGrace(isAndroid ? 1000 : 700);
-      event.preventDefault();
-      event.stopPropagation();
-      closeDrawer();
-    },
-    true,
-  );
-
-  document.addEventListener(
-    'click',
-    (event) => {
-      const link = event.target.closest?.('a[href]');
-      if (!link || drawer.contains(link) || !/#vip/i.test(link.getAttribute('href') || '')) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (desktopQuery.matches) routeY = pageY();
-      openDrawer();
-    },
-    true,
-  );
-
-  document.addEventListener(
-    'click',
-    (event) => {
-      const target = event.target.closest?.('#tdb-vip-drawer .tdb-vip-drawer-handle');
-      if (!target) return;
-      event.preventDefault();
-      event.stopPropagation();
-      state === 2 ? closeDrawer() : openDrawer();
+        mobileQuery.matches &&
+        state === 2 &&
+        !nestedConsentOpen() &&
+        !drawer.contains(event.target)
+      ) {
+        blurField();
+        keyboardGrace();
+        stop();
+        closeDrawer();
+      }
+      const link = event.target.closest?.('a[href*="#vip" i]');
+      if (link && !drawer.contains(link)) {
+        stop();
+        if (desktopQuery.matches) routeY = pageY();
+        openDrawer();
+      } else if (handle.contains(event.target)) {
+        stop();
+        state === 2 ? closeDrawer() : openDrawer();
+      }
     },
     true,
   );
@@ -600,14 +558,14 @@
     new IntersectionObserver(
       ([entry]) => {
         near = entry.isIntersecting;
-        if (near && !pendingOpen && state !== 2 && state !== 3 && state !== 0) reset();
+        if (near && !pendingOpen && state === 1) reset();
       },
       { rootMargin: '120px 0px' },
     ).observe(vipSection);
   }
 
   function syncMode() {
-    const mode = mobileQuery.matches ? 'mobile' : 'desktop';
+    const mode = readMode();
     if (mode !== lastMode) reset();
     lastMode = mode;
 
@@ -624,14 +582,11 @@
     if (desktopQuery.matches) requestAnimationFrame(routeVipHash);
   }
 
-  mobileQuery.addEventListener
-    ? mobileQuery.addEventListener('change', syncMode)
-    : mobileQuery.addListener?.(syncMode);
-  desktopQuery.addEventListener
-    ? desktopQuery.addEventListener('change', syncMode)
-    : desktopQuery.addListener?.(syncMode);
+  for (const query of [mobileQuery, desktopQuery]) {
+    if (query.addEventListener) query.addEventListener('change', syncMode);
+    else query.addListener?.(syncMode);
+  }
 
-  refresh();
   syncMode();
 
   // The homepage loader tracks direction while this runtime downloads. Preserve
@@ -658,7 +613,7 @@
     routeVipHash,
     status: () => ({
       state,
-      mode: mobileQuery.matches ? 'mobile' : 'desktop',
+      mode: readMode(),
     }),
   });
 

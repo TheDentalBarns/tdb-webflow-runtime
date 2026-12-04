@@ -29,34 +29,14 @@ function prepareVIPFocus() {
       window.TDBMotion?.reduced ||
       matchMedia('(prefers-reduced-motion: reduce)');
     let interacted = false;
-    function syncCheckbox(input) {
-      const icon = input.closest('.w-checkbox')?.querySelector('.tdb-vip-checkbox');
-      icon?.classList.toggle('is-vip-checked', input.checked);
-      icon?.classList.toggle('is-vip-focused', document.activeElement === input);
-    }
-    if (native) {
-      const syncCheckboxes = () =>
-        drawer.querySelectorAll('input[type="checkbox"]').forEach(syncCheckbox);
-      syncCheckboxes();
-      // Native form reset and restored pages do not necessarily emit change.
-      drawer.addEventListener('reset', () => queueMicrotask(syncCheckboxes));
-      window.addEventListener('pageshow', syncCheckboxes);
-      ['change', 'focusin', 'focusout'].forEach((type) =>
-        drawer.addEventListener(type, (event) => {
-          if (event.target.matches('input[type="checkbox"]')) {
-            if (type === 'focusout') queueMicrotask(() => syncCheckbox(event.target));
-            else syncCheckbox(event.target);
-          }
-        }),
-      );
-    }
-    const original = new Map(
-      ['role', 'aria-modal', 'aria-label', 'tabindex'].map((name) => [
-        name,
-        drawer.getAttribute(name),
-      ]),
-    );
-    const background = new Map();
+    const modalAttributes = {
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-label': 'VIP waitlist',
+      tabindex: '-1',
+    };
+    const original = Object.keys(modalAttributes).map((name) => [name, drawer.getAttribute(name)]);
+    const background = new Set();
     const selector =
       'a[href],area[href],button,input:not([type="hidden"]),select,textarea,iframe,[tabindex],[contenteditable="true"]';
     let active = false;
@@ -81,14 +61,10 @@ function prepareVIPFocus() {
       } catch (_) {}
     };
     const preferredFocus = () => (isFocusable(handle) ? handle : controls()[0] || drawer);
-    const trigger = (target) =>
-      target instanceof Element &&
-      target.closest(
-        'a[href*="#vip" i],[data-vip-open],[data-vip-target],#tdb-vip-drawer .tdb-vip-drawer-handle',
-      );
+    const outsideTriggers = 'a[href*="#vip" i],[data-vip-open],[data-vip-target]';
 
     function rememberTrigger(event) {
-      const candidate = trigger(event.target);
+      const candidate = event.target.closest?.(outsideTriggers);
       if (candidate && !drawer.contains(candidate)) latestTrigger = candidate;
     }
     document.addEventListener(
@@ -126,20 +102,21 @@ function prepareVIPFocus() {
           if (
             sibling === node ||
             sibling.id === 'tdb-consent-root' ||
-            ['SCRIPT', 'STYLE', 'LINK'].includes(sibling.tagName)
+            ['SCRIPT', 'STYLE', 'LINK'].includes(sibling.tagName) ||
+            sibling.hasAttribute('inert')
           )
             continue;
-          if (!background.has(sibling)) background.set(sibling, sibling.hasAttribute('inert'));
+          background.add(sibling);
           sibling.setAttribute('inert', '');
         }
       }
     }
     function unlockBackground() {
-      for (const [node, wasInert] of background) if (!wasInert) node.removeAttribute('inert');
+      for (const node of background) node.removeAttribute('inert');
       background.clear();
     }
-    function restoreAttributes() {
-      for (const [name, value] of original) {
+    function setAttributes(attributes) {
+      for (const [name, value] of attributes) {
         if (value === null) drawer.removeAttribute(name);
         else drawer.setAttribute(name, value);
       }
@@ -147,7 +124,7 @@ function prepareVIPFocus() {
     function endModal() {
       active = false;
       unlockBackground();
-      restoreAttributes();
+      setAttributes(original);
       const candidate = origin;
       origin = null;
       latestTrigger = null;
@@ -158,9 +135,9 @@ function prepareVIPFocus() {
         if (candidate?.isConnected && !drawer.contains(candidate) && isFocusable(candidate))
           focus(candidate);
         else {
-          const fallback = Array.from(
-            document.querySelectorAll('a[href*="#vip" i],[data-vip-open],[data-vip-target]'),
-          ).find((node) => !drawer.contains(node) && isFocusable(node));
+          const fallback = Array.from(document.querySelectorAll(outsideTriggers)).find(
+            (node) => !drawer.contains(node) && isFocusable(node),
+          );
           focus(fallback);
         }
       });
@@ -187,11 +164,14 @@ function prepareVIPFocus() {
         );
       }
       const modal = open || (active && closing);
+      const hide = (node, hidden) => {
+        node.toggleAttribute('inert', hidden);
+        if (hidden) node.setAttribute('aria-hidden', 'true');
+        else node.removeAttribute('aria-hidden');
+      };
       if (modal) {
-        drawer.removeAttribute('inert');
-        drawer.removeAttribute('aria-hidden');
-        body.removeAttribute('inert');
-        body.removeAttribute('aria-hidden');
+        hide(drawer, false);
+        hide(body, false);
         if (!active) {
           cancelAnimationFrame(restoring);
           restoring = 0;
@@ -202,24 +182,14 @@ function prepareVIPFocus() {
               ? focused
               : null;
           active = true;
-          drawer.setAttribute('role', 'dialog');
-          drawer.setAttribute('aria-modal', 'true');
-          drawer.setAttribute('aria-label', 'VIP waitlist');
-          drawer.setAttribute('tabindex', '-1');
+          setAttributes(Object.entries(modalAttributes));
           lockBackground();
           if (!nestedConsentOpen()) focus(preferredFocus());
         }
       } else {
         if (active) endModal();
-        body.setAttribute('inert', '');
-        body.setAttribute('aria-hidden', 'true');
-        if (peek) {
-          drawer.removeAttribute('inert');
-          drawer.removeAttribute('aria-hidden');
-        } else {
-          drawer.setAttribute('inert', '');
-          drawer.setAttribute('aria-hidden', 'true');
-        }
+        hide(body, true);
+        hide(drawer, !peek);
       }
     }
     document.addEventListener(

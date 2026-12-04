@@ -10,8 +10,10 @@
     complete = resolve;
   });
   window.TDBStart = Object.freeze({ ready, status: () => ({ state, error }) });
-  function load() {
-    if (state !== 'waiting') return;
+  function start() {
+    document.body.setAttribute('data-wf-scroll-motion', 'none');
+    // Capture a held press before foundation/runtime downloads or idle startup.
+    prepareHoldAudioLoader(true);
     state = 'loading';
     window.TDBModules.loadWithRecovery(window.TDBRelease.asset('tdb-foundation.js'), {
       attribute: 'data-tdb-foundation-js',
@@ -28,13 +30,13 @@
         complete(false);
       },
     );
-  }
-  function start() {
-    document.body.setAttribute('data-wf-scroll-motion', 'none');
-    // Capture a held press before foundation/runtime downloads or idle startup.
-    // Controller/audio fetching still waits for the consent-released runtime.
-    prepareHoldAudioLoader(true);
-    load();
+    // Independent of foundation's ready promise. The native control still works
+    // immediately if the optional campaign enhancement arrives late or fails.
+    if (
+      document.body.hasAttribute('data-tdb-vip-campaign') &&
+      !window.TDBConsentDecision.read().action
+    )
+      window.TDBModules.load(window.TDBRelease.asset('tdb-vip-consent.js')).catch(() => {});
   }
   if (document.readyState === 'loading')
     document.addEventListener('DOMContentLoaded', start, { once: true });

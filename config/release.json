@@ -60,6 +60,7 @@
     "dist/tdb-usp-drawer.js",
     "dist/tdb-vimeo-loader.js",
     "dist/tdb-vimeo.js",
+    "dist/tdb-vip-consent.js",
     "dist/tdb-vip-content.js",
     "dist/tdb-vip-drawer.js",
     "dist/tdb-vip-form.js",

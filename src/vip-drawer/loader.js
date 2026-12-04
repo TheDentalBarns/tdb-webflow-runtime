@@ -1,9 +1,10 @@
 /* Preserved VIP loading and intent; initialized by runtime. */
+const TDBVIPTriggerSelector =
+  '#tdb-vip-drawer .tdb-vip-drawer-handle,[href*="#vip" i],[data-vip-open]';
 function tdbPreloadVIPScript(src) {
   if (
     (tdbUIIsReady() && tdbStyleIsReady('--tdb-vip-ui-ready')) ||
-    document.querySelector('link[data-tdb-vip-preload]') ||
-    document.querySelector('script[data-tdb-vip-drawer-js]')
+    document.querySelector('link[data-tdb-vip-preload],script[data-tdb-vip-drawer-js]')
   )
     return;
   const link = document.createElement('link');
@@ -23,31 +24,30 @@ function tdbLoadVIPScript(src) {
     attribute: 'data-tdb-vip-drawer-js',
     ready: () => typeof window.TDBVIPDrawer?.open === 'function',
     timeout: 15000,
-  })
-    .then(() => window.TDBVIPDrawer)
-    .finally(() => {
-      document.querySelector('link[data-tdb-vip-preload]')?.remove();
-    });
+  });
 }
 
 function prepareVIPDrawerLoader() {
+  if (window.TDBVIPDrawerLoader) return window.TDBVIPDrawerLoader;
   const drawer = document.getElementById('tdb-vip-drawer');
   if (!drawer) return;
 
-  const demand = true;
-  const triggerSelector =
-    '#tdb-vip-drawer .tdb-vip-drawer-handle, a[href*="#vip" i], [href*="#vip" i], [data-vip-open]';
   const jsUrl = window.TDBModules.resolve(new URL('tdb-vip-drawer.js', TDBRuntimeModuleRoot));
   let loadingPromise = null;
   let contentPromise = null;
   let announcementFlight = null;
-  let armed = false;
+  const listeners = new AbortController();
+  const capture = { capture: true, signal: listeners.signal };
   let preparationWatch;
   const allowed = () => !window.TDBConsent || window.TDBConsent.allows();
+  const checkPermission = () => {
+    if (!allowed()) throw new DOMException('Cancelled', 'AbortError');
+  };
   const announcements = () => [...document.querySelectorAll('[data-tdb-announcement]')];
-  const announcementReady = () =>
-    !announcements().length ||
-    announcements().some((node) => node.hasAttribute('data-tdb-announcement-ready'));
+  const announcementReady = () => {
+    const nodes = announcements();
+    return !nodes.length || nodes.some((node) => node.hasAttribute('data-tdb-announcement-ready'));
+  };
   function waitForAnnouncement() {
     if (!allowed()) return Promise.reject(new DOMException('Cancelled', 'AbortError'));
     if (announcementReady()) return Promise.resolve();
@@ -64,7 +64,7 @@ function prepareVIPDrawerLoader() {
       };
       const timeout = setTimeout(() => finish(Error('Announcement is not ready')), 30000);
       window.addEventListener('tdb:announcement-state', check);
-      // Direct VIP activation can start the announcement, but never bypass it.
+      // Ordinary page triggers keep the existing announcement ordering.
       Promise.resolve()
         .then(() => window.TDBAnnouncementLoader.load())
         .then((api) => {
@@ -79,62 +79,55 @@ function prepareVIPDrawerLoader() {
   }
   // Prefer the window scroll offset, including zero, without also asking the
   // root element for layout. Retain the element fallback for older engines.
-  const pageY = () => Math.max(window.scrollY ?? document.documentElement.scrollTop ?? 0, 0);
   const scrollSeed = { ...window.TDBRuntimePageState.vipScrollSeed };
   const realDrawerReady = () => Boolean(window.TDBVIPDrawer);
 
   function cleanup() {
-    armed = false;
     preparationWatch?.destroy();
-    document.removeEventListener('click', onIntentClick, true);
-    document.removeEventListener('keydown', onIntentKeydown, true);
-    document.removeEventListener('pointerover', onPrepareIntent, true);
-    document.removeEventListener('pointerdown', onPrepareIntent, true);
-    document.removeEventListener('focusin', onPrepareIntent, true);
-    window.removeEventListener('scroll', onPrepareScroll);
-    window.removeEventListener('pageshow', onPageShow);
-    window.removeEventListener('hashchange', onHashChange);
-    window.removeEventListener('tdb:announcement-state', onAnnouncementState);
+    listeners.abort();
   }
 
-  function loadDrawer() {
+  function loadDrawer(released = false) {
     if (loadingPromise) return loadingPromise;
     if (realDrawerReady()) return Promise.resolve(window.TDBVIPDrawer);
-    loadingPromise = waitForAnnouncement()
+    // Keep the shared asset flight separate from the ordinary announcement gate.
+    if (!released) return waitForAnnouncement().then(() => loadDrawer(true));
+    loadingPromise = Promise.resolve()
       .then(() => {
-        if (!allowed()) throw new DOMException('Cancelled', 'AbortError');
+        checkPermission();
         tdbPreloadVIPScript(jsUrl);
         return Promise.all([tdbEnsureUI(), tdbEnsureVIPUI(), tdbEnsureVIPChrome()]);
       })
       .then(() => {
-        if (!allowed()) throw new DOMException('Cancelled', 'AbortError');
+        checkPermission();
         return tdbLoadVIPScript(jsUrl);
       })
       .then(() => {
         const api = window.TDBVIPDrawer;
-        if (demand) api.resumeScroll?.(scrollSeed);
+        api.resumeScroll?.(scrollSeed);
         cleanup();
         return api;
       })
       .catch((error) => {
-        document.querySelector('link[data-tdb-vip-preload]')?.remove();
         loadingPromise = null;
         console.error('TDB VIP Drawer failed to load');
         throw error;
-      });
+      })
+      .finally(() => document.querySelector('link[data-tdb-vip-preload]')?.remove());
     return loadingPromise;
   }
 
   function findTrigger(event) {
     const target = event.target;
-    return target instanceof Element ? target.closest(triggerSelector) : null;
+    return target instanceof Element ? target.closest(TDBVIPTriggerSelector) : null;
   }
-  function prepareContent() {
+  function prepareContent(released = false) {
     if (!drawer.hasAttribute('data-tdb-vip-lazy')) return Promise.resolve();
     if (contentPromise) return contentPromise;
-    contentPromise = waitForAnnouncement()
+    if (!released) return waitForAnnouncement().then(() => prepareContent(true));
+    contentPromise = Promise.resolve()
       .then(() => {
-        if (!allowed()) throw new DOMException('Cancelled', 'AbortError');
+        checkPermission();
         return Promise.all([
           window.TDBModules.load(new URL('tdb-vip-content.js', TDBRuntimeModuleRoot), {
             ready: () => !!window.TDBVIPContent,
@@ -146,7 +139,7 @@ function prepareVIPDrawerLoader() {
         ]);
       })
       .then(() => {
-        if (!allowed()) throw new DOMException('Cancelled', 'AbortError');
+        checkPermission();
         return window.TDBVIPContent.mount(drawer);
       })
       .catch((error) => {
@@ -166,13 +159,14 @@ function prepareVIPDrawerLoader() {
     } else location.assign('/vip/become-a-patient');
   }
   let opening = null;
+  function reveal(api, source) {
+    window.dispatchEvent(new CustomEvent('tdb:vip-open-intent', { detail: { source } }));
+    return api.open();
+  }
   function openFromTrigger(source) {
     if (opening) return opening;
     opening = loadDrawer()
-      .then((api) => {
-        window.dispatchEvent(new CustomEvent('tdb:vip-open-intent', { detail: { source } }));
-        return api.open();
-      })
+      .then((api) => reveal(api, source))
       .catch(fallbackToForm)
       .finally(() => {
         opening = null;
@@ -180,25 +174,22 @@ function prepareVIPDrawerLoader() {
     return opening;
   }
   function openAfterLoad(event) {
+    if (realDrawerReady() || (event.type === 'keydown' && !['Enter', ' '].includes(event.key)))
+      return;
+    const trigger = findTrigger(event);
+    if (!trigger) return;
     event.preventDefault();
     event.stopPropagation();
-    openFromTrigger(findTrigger(event));
-  }
-  function onIntentClick(event) {
-    if (realDrawerReady() || !findTrigger(event)) return;
-    openAfterLoad(event);
-  }
-  function onIntentKeydown(event) {
-    if (realDrawerReady() || (event.key !== 'Enter' && event.key !== ' ') || !findTrigger(event))
-      return;
-    openAfterLoad(event);
+    openFromTrigger(trigger);
   }
   const loadSafely = () => {
     loadDrawer().catch(() => {});
   };
+  const prepareBoth = (released = false) =>
+    Promise.all([loadDrawer(released), prepareContent(released)]);
   function prepareForBanner() {
     if (!allowed() || !announcementReady()) return;
-    Promise.all([loadDrawer(), prepareContent()]).catch(() => {});
+    prepareBoth().catch(() => {});
   }
   function onAnnouncementState(event) {
     preparationWatch?.refresh();
@@ -208,22 +199,8 @@ function prepareVIPDrawerLoader() {
     if (findTrigger(event)) prepareForBanner();
   }
   function onPrepareScroll() {
-    const y = pageY();
-    const delta = y - scrollSeed.lastY;
-    if (!delta) return;
-    if (delta > 0) {
-      scrollSeed.up = 0;
-      scrollSeed.down += delta;
-      if (scrollSeed.down > 140) scrollSeed.peek = false;
-    } else {
-      scrollSeed.down = 0;
-      scrollSeed.up += -delta;
-      if (scrollSeed.up > 120 && y > innerHeight * 0.5) scrollSeed.peek = true;
-    }
-    if (y <= innerHeight * 0.5) scrollSeed.peek = false;
-    scrollSeed.lastY = y;
     // The calling handle is about to appear; arbitrary scrolling is not intent.
-    if (scrollSeed.peek) prepareForBanner();
+    if (tdbAdvanceVIPScroll(scrollSeed)) prepareForBanner();
   }
   function onPageShow(event) {
     if (
@@ -239,47 +216,67 @@ function prepareVIPDrawerLoader() {
   function onHashChange() {
     if (/^#vip/i.test(location.hash || '')) loadSafely();
   }
-  function arm() {
-    if (armed || realDrawerReady()) return;
-    armed = true;
-    document.addEventListener('click', onIntentClick, true);
-    document.addEventListener('keydown', onIntentKeydown, true);
-    if (demand) {
-      if (window.TDBFeatureLoading) {
-        preparationWatch = window.TDBFeatureLoading.watchIntent({
-          selector: triggerSelector,
-          enabled: announcementReady,
-          prepare: () => Promise.all([loadDrawer(), prepareContent()]),
-        });
-      } else {
-        document.addEventListener('pointerover', onPrepareIntent, true);
-        document.addEventListener('pointerdown', onPrepareIntent, true);
-        document.addEventListener('focusin', onPrepareIntent, true);
-      }
-      window.addEventListener('scroll', onPrepareScroll, { passive: true });
-      window.addEventListener('pageshow', onPageShow, { passive: true });
-      window.addEventListener('hashchange', onHashChange);
-      window.addEventListener('tdb:announcement-state', onAnnouncementState);
+  if (!realDrawerReady()) {
+    for (const type of ['click', 'keydown'])
+      document.addEventListener(type, openAfterLoad, capture);
+    if (window.TDBFeatureLoading) {
+      preparationWatch = window.TDBFeatureLoading.watchIntent({
+        selector: TDBVIPTriggerSelector,
+        enabled: announcementReady,
+        prepare: () => prepareBoth(),
+      });
+    } else {
+      for (const type of ['pointerover', 'pointerdown', 'focusin'])
+        document.addEventListener(type, onPrepareIntent, capture);
     }
+    const passive = { passive: true, signal: listeners.signal };
+    window.addEventListener('scroll', onPrepareScroll, passive);
+    window.addEventListener('pageshow', onPageShow, passive);
+    window.addEventListener('hashchange', onHashChange, passive);
+    window.addEventListener('tdb:announcement-state', onAnnouncementState, passive);
   }
 
-  arm();
   if (/^#vip/i.test(location.hash || '')) loadSafely();
-  else if (demand) {
-    onPageShow();
-  } else loadSafely();
+  else onPageShow();
 
-  window.TDBVIPDrawerLoader = Object.freeze({
+  return (window.TDBVIPDrawerLoader = Object.freeze({
     version: '1.6.0',
-    load: loadDrawer,
+    load: () => loadDrawer(),
     open: openFromTrigger,
-    prepareContent,
+    prepareContent: () => prepareContent(),
+    join(finish) {
+      // Wait for a registered native form as well as styles. Once ready api.open()
+      // reveals synchronously. The consent owner can discard this result after its deadline.
+      prepareBoth(true).then(
+        ([api]) => finish((source) => reveal(api, source)),
+        () => finish(),
+      );
+    },
     fallback: fallbackToForm,
     status: () => ({
       loaded: realDrawerReady(),
       loading: Boolean(loadingPromise) && !realDrawerReady(),
       uiReady: tdbUIIsReady(),
-      demand,
+      demand: true,
     }),
-  });
+  }));
+}
+
+// The initial runtime and the drawer use the same scroll thresholds before handoff.
+function tdbAdvanceVIPScroll(seed) {
+  const y = Math.max(window.scrollY ?? document.documentElement.scrollTop ?? 0, 0);
+  const delta = y - seed.lastY;
+  if (!delta) return false;
+  if (delta > 0) {
+    seed.up = 0;
+    seed.down += delta;
+    if (seed.down > 140) seed.peek = false;
+  } else {
+    seed.down = 0;
+    seed.up -= delta;
+    if (seed.up > 120 && y > innerHeight * 0.5) seed.peek = true;
+  }
+  if (y <= innerHeight * 0.5) seed.peek = false;
+  seed.lastY = y;
+  return seed.peek;
 }

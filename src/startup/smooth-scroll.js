@@ -22,41 +22,31 @@
     // Rebase only when handing back native input or restoring a page.
     if (wasNative || rebase === true) reset();
   }
-  document.addEventListener(
-    'pointerdown',
-    (event) => {
-      const startsAutoscroll =
-        event.button === 1 &&
-        !event.target.closest?.('a[href],button,input,textarea,select,[contenteditable="true"]');
-      // A second middle click ends the browser gesture; it must not re-latch it.
-      if (nativeAutoscroll || !startsAutoscroll) return release();
-      nativeAutoscroll = middleHeld = true;
-      middleOrigin = [event.clientX, event.clientY];
-      nativeScrollAt = performance.now();
-      reset();
-    },
-    { capture: true, passive: true },
-  );
-  document.addEventListener(
-    'pointermove',
-    (event) => {
-      if (middleHeld && middleOrigin)
-        middleDragged ||=
-          Math.hypot(event.clientX - middleOrigin[0], event.clientY - middleOrigin[1]) > 4;
-    },
-    { capture: true, passive: true },
-  );
-  document.addEventListener(
-    'pointerup',
-    (event) => {
-      if (event.button !== 1) return;
-      middleHeld = false;
-      // Hold-and-drag ends on release; a stationary click can keep autoscrolling.
-      if (middleDragged) release();
-    },
-    { capture: true, passive: true },
-  );
-  document.addEventListener('pointercancel', release, { capture: true, passive: true });
+  const capture = (type, handler) =>
+    document.addEventListener(type, handler, { capture: true, passive: true });
+  capture('pointerdown', (event) => {
+    const startsAutoscroll =
+      event.button === 1 &&
+      !event.target.closest?.('a[href],button,input,textarea,select,[contenteditable="true"]');
+    // A second middle click ends the browser gesture; it must not re-latch it.
+    if (nativeAutoscroll || !startsAutoscroll) return release();
+    nativeAutoscroll = middleHeld = true;
+    middleOrigin = [event.clientX, event.clientY];
+    nativeScrollAt = performance.now();
+    reset();
+  });
+  capture('pointermove', (event) => {
+    if (middleHeld && middleOrigin)
+      middleDragged ||=
+        Math.hypot(event.clientX - middleOrigin[0], event.clientY - middleOrigin[1]) > 4;
+  });
+  capture('pointerup', (event) => {
+    if (event.button !== 1) return;
+    middleHeld = false;
+    // Hold-and-drag ends on release; a stationary click can keep autoscrolling.
+    if (middleDragged) release();
+  });
+  capture('pointercancel', release);
   window.addEventListener(
     'scroll',
     () => {
@@ -68,18 +58,14 @@
   // Chrome can emit it for interrupted wheel inertia or while the pointer is
   // resting in the autoscroll dead zone. Keep the latch until explicit exit
   // input, or the existing quiet-wheel recovery for a swallowed finishing click.
-  document.addEventListener(
-    'keydown',
-    (event) => {
-      if (
-        ['Escape', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(
-          event.key,
-        )
+  capture('keydown', (event) => {
+    if (
+      ['Escape', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(
+        event.key,
       )
-        release(true);
-    },
-    { capture: true, passive: true },
-  );
+    )
+      release(true);
+  });
   window.addEventListener('blur', release);
   window.addEventListener('pagehide', () => release(true));
   window.addEventListener('pageshow', () => release(true));

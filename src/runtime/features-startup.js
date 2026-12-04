@@ -36,6 +36,16 @@ const TDBFeatureStartup = (() => {
     let incomplete = false;
     flight = (async () => {
       const failures = [];
+      const inactive = () => {
+        if (active()) return false;
+        incomplete = true;
+        return true;
+      };
+      function failed(feature, error) {
+        incomplete = true;
+        failures.push({ feature, error });
+        console.warn('[TDB runtime] Feature initialization failed:', feature, error);
+      }
       // Prepare the clinician's review excerpts before the shared review carousel starts.
       const profile = document.querySelector?.('[data-tdb-person-profile]');
       const profileAllowed = () => active() && window.TDBConsent?.allows();
@@ -50,36 +60,23 @@ const TDBFeatureStartup = (() => {
           );
           if (profileAllowed()) window.TDBPersonProfile.mount(profile);
         } catch (error) {
-          incomplete = true;
-          failures.push({ feature: 'People profile', error });
-          console.warn('[TDB runtime] Profile CMS selections unavailable.', error);
+          failed('People profile', error);
         }
       }
       for (const step of steps) {
-        if (!active()) {
-          incomplete = true;
-          return;
-        }
+        if (inactive()) return;
         if (done.has(step)) continue;
         await schedule(() => {
-          if (!active()) {
-            incomplete = true;
-            return;
-          }
+          if (inactive()) return;
           try {
             step();
             done.add(step);
           } catch (error) {
-            incomplete = true;
-            failures.push({ feature: step.name, error });
-            console.warn('[TDB runtime] Feature initialization failed:', step.name, error);
+            failed(step.name, error);
           }
         });
       }
-      if (!active()) {
-        incomplete = true;
-        return;
-      }
+      if (inactive()) return;
       // Healthy features can settle captured input even if a sibling failed.
       // Failed steps remain retryable; completed owners never initialise twice.
       window.dispatchEvent(new CustomEvent('tdb:features-ready', { detail: { failures } }));

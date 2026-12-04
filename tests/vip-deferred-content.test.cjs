@@ -72,6 +72,31 @@ test('ordinary scroll does not prepare VIP; explicit shell preparation leaves co
   }finally{x.close();}
 });
 
+test('campaign consent can prepare the registered form ahead of an already-waiting ordinary announcement',async()=>{
+  const x=setup();try{
+    const banner=x.d.createElement('div');banner.setAttribute('data-tdb-announcement','');x.d.body.append(banner);
+    let announcement;x.w.TDBAnnouncementLoader={load:()=>new Promise(resolve=>{announcement=resolve;})};
+    const loader=x.w.TDBVIPDrawerLoader;
+    const ordinary=loader.prepareContent();
+    await tick();assert.deepEqual(x.requests,[]);
+    const hero=x.d.createElement('header');
+    hero.setAttribute('data-tdb-vip-photo-hero','');hero.innerHTML='<a href="#vipform">Join</a>';x.d.body.append(hero);
+    let origin;x.w.addEventListener('tdb:vip-open-intent',event=>{origin=event.detail.source;});
+    let resolveContent;x.gates.set('tdb-vip-content.css',new Promise(resolve=>{resolveContent=resolve;}));
+    let opens=0;
+    loader.join(reveal=>{assert.equal(typeof reveal,'function');opens++;reveal(hero.firstElementChild);});
+    await tick();assert.equal(opens,0,'waits for the live native form');
+    resolveContent();await tick();await tick();
+    assert.equal(opens,1);assert.equal(origin,hero.firstElementChild);
+    assert.equal(x.w.TDBVIPDrawer.status().state,2);
+    assert.equal(x.drawer.getAttribute('data-tdb-vip-content-ready'),'');
+    assert.equal(x.readyCalls(),1);
+    announcement({mount(node){node.setAttribute('data-tdb-announcement-ready','');}});
+    await ordinary;assert.equal(x.requests.filter(p=>p==='tdb-vip-content.js').length,1);
+    assert.equal(x.w.prepareVIPDrawerLoader(),loader,'background startup reuses the existing owner');
+  }finally{x.close();}
+});
+
 test('unique first-form anchor keeps drawer proximity and fallback on the inline form',async()=>{
  const x=setup();try{
   const inline=x.d.getElementById('VIP');inline.id='VIP-inline';

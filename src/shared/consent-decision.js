@@ -2,15 +2,8 @@
 (() => {
   'use strict';
   if (window.TDBConsentDecision) return;
-  const COOKIE_NAME = 'CookieScriptConsent';
   const ALL_CATEGORIES = ['performance', 'strict', 'targeting', 'functionality'];
-  function safeDecode(value) {
-    try {
-      return decodeURIComponent(value);
-    } catch {
-      return value;
-    }
-  }
+  const raw = () => document.cookie.match(/(?:^|;\s*)CookieScriptConsent=([^;]*)/)?.[1];
   function normaliseCategories(value, action) {
     let categories = value;
     if (typeof categories === 'string') {
@@ -20,30 +13,27 @@
         categories = categories.split(',');
       }
     }
-    if (!Array.isArray(categories)) categories = [];
-    categories = [...new Set(categories.map(String).filter(Boolean))];
-    if (action === 'accept' && categories.length === 0) categories = ALL_CATEGORIES.slice();
-    if (!categories.includes('strict')) categories.push('strict');
-    return categories;
+    const selected = new Set(
+      Array.isArray(categories) ? categories.map(String).filter(Boolean) : [],
+    );
+    if (action === 'accept' && !selected.size) return ALL_CATEGORIES.slice();
+    return [...selected.add('strict')];
   }
   function read() {
     const undecided = { action: undefined, categories: ['strict'] };
-    let row;
+    let data;
     try {
-      row = document.cookie.split('; ').find((item) => item.startsWith(`${COOKIE_NAME}=`));
+      const cookie = raw();
+      if (!cookie) return undecided;
+      try {
+        data = JSON.parse(cookie);
+      } catch {
+        data = JSON.parse(decodeURIComponent(cookie));
+      }
     } catch {
       // Restricted webviews can deny cookie access entirely. Start undecided,
       // without aborting the banner or the rest of the essential foundation.
       return undecided;
-    }
-    if (!row) return undecided;
-    const raw = row.slice(COOKIE_NAME.length + 1);
-    let data = null;
-    for (const candidate of [raw, safeDecode(raw)]) {
-      try {
-        data = JSON.parse(candidate);
-        break;
-      } catch {}
     }
     if (!data || typeof data !== 'object') return undecided;
     let action = data.action ?? data.a;
@@ -56,5 +46,5 @@
     if (data.key) state.key = data.key;
     return state;
   }
-  window.TDBConsentDecision = Object.freeze({ read });
+  window.TDBConsentDecision = Object.freeze({ read, raw });
 })();

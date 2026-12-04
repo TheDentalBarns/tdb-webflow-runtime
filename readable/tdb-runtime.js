@@ -437,48 +437,32 @@ function loadScriptWithRecovery(src, attribute) {
     'scroll',
     () => {
       state.hadInteraction = true;
-      const seed = state.vipScrollSeed;
-      const y = Math.max(window.scrollY ?? document.documentElement.scrollTop ?? 0, 0);
-      const delta = y - seed.lastY;
-      if (delta > 0) {
-        seed.up = 0;
-        seed.down += delta;
-        if (seed.down > 140) seed.peek = false;
-      } else if (delta < 0) {
-        seed.down = 0;
-        seed.up -= delta;
-        if (seed.up > 120 && y > innerHeight * 0.5) seed.peek = true;
-      }
-      if (y <= innerHeight * 0.5) seed.peek = false;
-      seed.lastY = y;
+      tdbAdvanceVIPScroll(state.vipScrollSeed);
     },
     { passive: true, signal: events.signal },
   );
   function intent(event) {
     if (event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
-    const guideTrigger = event.target.closest?.('[data-tdb-guide] [data-tdb-guide-open]');
-    if (guideTrigger && !window.TDBTreatmentGuideLoader) {
+    function openEarly(trigger, name, prepare) {
+      if (!trigger || window[name]) return false;
       event.preventDefault();
       event.stopImmediatePropagation();
-      prepareTreatmentGuideLoader();
-      if (!event.repeat) window.TDBTreatmentGuideLoader.open(guideTrigger);
-      return;
+      prepare();
+      if (!event.repeat) window[name].open(trigger);
+      return true;
     }
+    const guideTrigger = event.target.closest?.('[data-tdb-guide] [data-tdb-guide-open]');
+    if (
+      guideTrigger &&
+      openEarly(guideTrigger, 'TDBTreatmentGuideLoader', prepareTreatmentGuideLoader)
+    )
+      return;
     const uspZone = event.target.closest?.('[data-tdb-usp-trigger-zone]');
     const uspTrigger =
       uspZone?.closest('[data-tdb-usp]') && uspZone.querySelector('[data-tdb-usp-launch]');
-    if (uspTrigger && !window.TDBUSPDrawerLoader) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      prepareUSPDrawerLoader();
-      if (!event.repeat) window.TDBUSPDrawerLoader.open(uspTrigger);
-      return;
-    }
+    if (uspTrigger && openEarly(uspTrigger, 'TDBUSPDrawerLoader', prepareUSPDrawerLoader)) return;
     if (window.TDBVIPDrawerLoader || window.TDBVIPDrawer) return;
-    if (event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
-    const target = event.target.closest?.(
-      '#tdb-vip-drawer .tdb-vip-drawer-handle,a[href*="#vip" i],[href*="#vip" i],[data-vip-open]',
-    );
+    const target = event.target.closest?.(TDBVIPTriggerSelector);
     if (!target || !document.getElementById('tdb-vip-drawer')) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -1500,34 +1484,14 @@ function prepareVIPFocus() {
       window.TDBMotion?.reduced ||
       matchMedia('(prefers-reduced-motion: reduce)');
     let interacted = false;
-    function syncCheckbox(input) {
-      const icon = input.closest('.w-checkbox')?.querySelector('.tdb-vip-checkbox');
-      icon?.classList.toggle('is-vip-checked', input.checked);
-      icon?.classList.toggle('is-vip-focused', document.activeElement === input);
-    }
-    if (native) {
-      const syncCheckboxes = () =>
-        drawer.querySelectorAll('input[type="checkbox"]').forEach(syncCheckbox);
-      syncCheckboxes();
-      // Native form reset and restored pages do not necessarily emit change.
-      drawer.addEventListener('reset', () => queueMicrotask(syncCheckboxes));
-      window.addEventListener('pageshow', syncCheckboxes);
-      ['change', 'focusin', 'focusout'].forEach((type) =>
-        drawer.addEventListener(type, (event) => {
-          if (event.target.matches('input[type="checkbox"]')) {
-            if (type === 'focusout') queueMicrotask(() => syncCheckbox(event.target));
-            else syncCheckbox(event.target);
-          }
-        }),
-      );
-    }
-    const original = new Map(
-      ['role', 'aria-modal', 'aria-label', 'tabindex'].map((name) => [
-        name,
-        drawer.getAttribute(name),
-      ]),
-    );
-    const background = new Map();
+    const modalAttributes = {
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-label': 'VIP waitlist',
+      tabindex: '-1',
+    };
+    const original = Object.keys(modalAttributes).map((name) => [name, drawer.getAttribute(name)]);
+    const background = new Set();
     const selector =
       'a[href],area[href],button,input:not([type="hidden"]),select,textarea,iframe,[tabindex],[contenteditable="true"]';
     let active = false;
@@ -1552,14 +1516,10 @@ function prepareVIPFocus() {
       } catch (_) {}
     };
     const preferredFocus = () => (isFocusable(handle) ? handle : controls()[0] || drawer);
-    const trigger = (target) =>
-      target instanceof Element &&
-      target.closest(
-        'a[href*="#vip" i],[data-vip-open],[data-vip-target],#tdb-vip-drawer .tdb-vip-drawer-handle',
-      );
+    const outsideTriggers = 'a[href*="#vip" i],[data-vip-open],[data-vip-target]';
 
     function rememberTrigger(event) {
-      const candidate = trigger(event.target);
+      const candidate = event.target.closest?.(outsideTriggers);
       if (candidate && !drawer.contains(candidate)) latestTrigger = candidate;
     }
     document.addEventListener(
@@ -1597,20 +1557,21 @@ function prepareVIPFocus() {
           if (
             sibling === node ||
             sibling.id === 'tdb-consent-root' ||
-            ['SCRIPT', 'STYLE', 'LINK'].includes(sibling.tagName)
+            ['SCRIPT', 'STYLE', 'LINK'].includes(sibling.tagName) ||
+            sibling.hasAttribute('inert')
           )
             continue;
-          if (!background.has(sibling)) background.set(sibling, sibling.hasAttribute('inert'));
+          background.add(sibling);
           sibling.setAttribute('inert', '');
         }
       }
     }
     function unlockBackground() {
-      for (const [node, wasInert] of background) if (!wasInert) node.removeAttribute('inert');
+      for (const node of background) node.removeAttribute('inert');
       background.clear();
     }
-    function restoreAttributes() {
-      for (const [name, value] of original) {
+    function setAttributes(attributes) {
+      for (const [name, value] of attributes) {
         if (value === null) drawer.removeAttribute(name);
         else drawer.setAttribute(name, value);
       }
@@ -1618,7 +1579,7 @@ function prepareVIPFocus() {
     function endModal() {
       active = false;
       unlockBackground();
-      restoreAttributes();
+      setAttributes(original);
       const candidate = origin;
       origin = null;
       latestTrigger = null;
@@ -1629,9 +1590,9 @@ function prepareVIPFocus() {
         if (candidate?.isConnected && !drawer.contains(candidate) && isFocusable(candidate))
           focus(candidate);
         else {
-          const fallback = Array.from(
-            document.querySelectorAll('a[href*="#vip" i],[data-vip-open],[data-vip-target]'),
-          ).find((node) => !drawer.contains(node) && isFocusable(node));
+          const fallback = Array.from(document.querySelectorAll(outsideTriggers)).find(
+            (node) => !drawer.contains(node) && isFocusable(node),
+          );
           focus(fallback);
         }
       });
@@ -1658,11 +1619,14 @@ function prepareVIPFocus() {
         );
       }
       const modal = open || (active && closing);
+      const hide = (node, hidden) => {
+        node.toggleAttribute('inert', hidden);
+        if (hidden) node.setAttribute('aria-hidden', 'true');
+        else node.removeAttribute('aria-hidden');
+      };
       if (modal) {
-        drawer.removeAttribute('inert');
-        drawer.removeAttribute('aria-hidden');
-        body.removeAttribute('inert');
-        body.removeAttribute('aria-hidden');
+        hide(drawer, false);
+        hide(body, false);
         if (!active) {
           cancelAnimationFrame(restoring);
           restoring = 0;
@@ -1673,24 +1637,14 @@ function prepareVIPFocus() {
               ? focused
               : null;
           active = true;
-          drawer.setAttribute('role', 'dialog');
-          drawer.setAttribute('aria-modal', 'true');
-          drawer.setAttribute('aria-label', 'VIP waitlist');
-          drawer.setAttribute('tabindex', '-1');
+          setAttributes(Object.entries(modalAttributes));
           lockBackground();
           if (!nestedConsentOpen()) focus(preferredFocus());
         }
       } else {
         if (active) endModal();
-        body.setAttribute('inert', '');
-        body.setAttribute('aria-hidden', 'true');
-        if (peek) {
-          drawer.removeAttribute('inert');
-          drawer.removeAttribute('aria-hidden');
-        } else {
-          drawer.setAttribute('inert', '');
-          drawer.setAttribute('aria-hidden', 'true');
-        }
+        hide(body, true);
+        hide(drawer, !peek);
       }
     }
     document.addEventListener(
@@ -1734,11 +1688,12 @@ function prepareVIPFocus() {
 }
 
 /* Preserved VIP loading and intent; initialized by runtime. */
+const TDBVIPTriggerSelector =
+  '#tdb-vip-drawer .tdb-vip-drawer-handle,[href*="#vip" i],[data-vip-open]';
 function tdbPreloadVIPScript(src) {
   if (
     (tdbUIIsReady() && tdbStyleIsReady('--tdb-vip-ui-ready')) ||
-    document.querySelector('link[data-tdb-vip-preload]') ||
-    document.querySelector('script[data-tdb-vip-drawer-js]')
+    document.querySelector('link[data-tdb-vip-preload],script[data-tdb-vip-drawer-js]')
   )
     return;
   const link = document.createElement('link');
@@ -1758,31 +1713,30 @@ function tdbLoadVIPScript(src) {
     attribute: 'data-tdb-vip-drawer-js',
     ready: () => typeof window.TDBVIPDrawer?.open === 'function',
     timeout: 15000,
-  })
-    .then(() => window.TDBVIPDrawer)
-    .finally(() => {
-      document.querySelector('link[data-tdb-vip-preload]')?.remove();
-    });
+  });
 }
 
 function prepareVIPDrawerLoader() {
+  if (window.TDBVIPDrawerLoader) return window.TDBVIPDrawerLoader;
   const drawer = document.getElementById('tdb-vip-drawer');
   if (!drawer) return;
 
-  const demand = true;
-  const triggerSelector =
-    '#tdb-vip-drawer .tdb-vip-drawer-handle, a[href*="#vip" i], [href*="#vip" i], [data-vip-open]';
   const jsUrl = window.TDBModules.resolve(new URL('tdb-vip-drawer.js', TDBRuntimeModuleRoot));
   let loadingPromise = null;
   let contentPromise = null;
   let announcementFlight = null;
-  let armed = false;
+  const listeners = new AbortController();
+  const capture = { capture: true, signal: listeners.signal };
   let preparationWatch;
   const allowed = () => !window.TDBConsent || window.TDBConsent.allows();
+  const checkPermission = () => {
+    if (!allowed()) throw new DOMException('Cancelled', 'AbortError');
+  };
   const announcements = () => [...document.querySelectorAll('[data-tdb-announcement]')];
-  const announcementReady = () =>
-    !announcements().length ||
-    announcements().some((node) => node.hasAttribute('data-tdb-announcement-ready'));
+  const announcementReady = () => {
+    const nodes = announcements();
+    return !nodes.length || nodes.some((node) => node.hasAttribute('data-tdb-announcement-ready'));
+  };
   function waitForAnnouncement() {
     if (!allowed()) return Promise.reject(new DOMException('Cancelled', 'AbortError'));
     if (announcementReady()) return Promise.resolve();
@@ -1799,7 +1753,7 @@ function prepareVIPDrawerLoader() {
       };
       const timeout = setTimeout(() => finish(Error('Announcement is not ready')), 30000);
       window.addEventListener('tdb:announcement-state', check);
-      // Direct VIP activation can start the announcement, but never bypass it.
+      // Ordinary page triggers keep the existing announcement ordering.
       Promise.resolve()
         .then(() => window.TDBAnnouncementLoader.load())
         .then((api) => {
@@ -1814,62 +1768,55 @@ function prepareVIPDrawerLoader() {
   }
   // Prefer the window scroll offset, including zero, without also asking the
   // root element for layout. Retain the element fallback for older engines.
-  const pageY = () => Math.max(window.scrollY ?? document.documentElement.scrollTop ?? 0, 0);
   const scrollSeed = { ...window.TDBRuntimePageState.vipScrollSeed };
   const realDrawerReady = () => Boolean(window.TDBVIPDrawer);
 
   function cleanup() {
-    armed = false;
     preparationWatch?.destroy();
-    document.removeEventListener('click', onIntentClick, true);
-    document.removeEventListener('keydown', onIntentKeydown, true);
-    document.removeEventListener('pointerover', onPrepareIntent, true);
-    document.removeEventListener('pointerdown', onPrepareIntent, true);
-    document.removeEventListener('focusin', onPrepareIntent, true);
-    window.removeEventListener('scroll', onPrepareScroll);
-    window.removeEventListener('pageshow', onPageShow);
-    window.removeEventListener('hashchange', onHashChange);
-    window.removeEventListener('tdb:announcement-state', onAnnouncementState);
+    listeners.abort();
   }
 
-  function loadDrawer() {
+  function loadDrawer(released = false) {
     if (loadingPromise) return loadingPromise;
     if (realDrawerReady()) return Promise.resolve(window.TDBVIPDrawer);
-    loadingPromise = waitForAnnouncement()
+    // Keep the shared asset flight separate from the ordinary announcement gate.
+    if (!released) return waitForAnnouncement().then(() => loadDrawer(true));
+    loadingPromise = Promise.resolve()
       .then(() => {
-        if (!allowed()) throw new DOMException('Cancelled', 'AbortError');
+        checkPermission();
         tdbPreloadVIPScript(jsUrl);
         return Promise.all([tdbEnsureUI(), tdbEnsureVIPUI(), tdbEnsureVIPChrome()]);
       })
       .then(() => {
-        if (!allowed()) throw new DOMException('Cancelled', 'AbortError');
+        checkPermission();
         return tdbLoadVIPScript(jsUrl);
       })
       .then(() => {
         const api = window.TDBVIPDrawer;
-        if (demand) api.resumeScroll?.(scrollSeed);
+        api.resumeScroll?.(scrollSeed);
         cleanup();
         return api;
       })
       .catch((error) => {
-        document.querySelector('link[data-tdb-vip-preload]')?.remove();
         loadingPromise = null;
         console.error('TDB VIP Drawer failed to load');
         throw error;
-      });
+      })
+      .finally(() => document.querySelector('link[data-tdb-vip-preload]')?.remove());
     return loadingPromise;
   }
 
   function findTrigger(event) {
     const target = event.target;
-    return target instanceof Element ? target.closest(triggerSelector) : null;
+    return target instanceof Element ? target.closest(TDBVIPTriggerSelector) : null;
   }
-  function prepareContent() {
+  function prepareContent(released = false) {
     if (!drawer.hasAttribute('data-tdb-vip-lazy')) return Promise.resolve();
     if (contentPromise) return contentPromise;
-    contentPromise = waitForAnnouncement()
+    if (!released) return waitForAnnouncement().then(() => prepareContent(true));
+    contentPromise = Promise.resolve()
       .then(() => {
-        if (!allowed()) throw new DOMException('Cancelled', 'AbortError');
+        checkPermission();
         return Promise.all([
           window.TDBModules.load(new URL('tdb-vip-content.js', TDBRuntimeModuleRoot), {
             ready: () => !!window.TDBVIPContent,
@@ -1881,7 +1828,7 @@ function prepareVIPDrawerLoader() {
         ]);
       })
       .then(() => {
-        if (!allowed()) throw new DOMException('Cancelled', 'AbortError');
+        checkPermission();
         return window.TDBVIPContent.mount(drawer);
       })
       .catch((error) => {
@@ -1901,13 +1848,14 @@ function prepareVIPDrawerLoader() {
     } else location.assign('/vip/become-a-patient');
   }
   let opening = null;
+  function reveal(api, source) {
+    window.dispatchEvent(new CustomEvent('tdb:vip-open-intent', { detail: { source } }));
+    return api.open();
+  }
   function openFromTrigger(source) {
     if (opening) return opening;
     opening = loadDrawer()
-      .then((api) => {
-        window.dispatchEvent(new CustomEvent('tdb:vip-open-intent', { detail: { source } }));
-        return api.open();
-      })
+      .then((api) => reveal(api, source))
       .catch(fallbackToForm)
       .finally(() => {
         opening = null;
@@ -1915,25 +1863,22 @@ function prepareVIPDrawerLoader() {
     return opening;
   }
   function openAfterLoad(event) {
+    if (realDrawerReady() || (event.type === 'keydown' && !['Enter', ' '].includes(event.key)))
+      return;
+    const trigger = findTrigger(event);
+    if (!trigger) return;
     event.preventDefault();
     event.stopPropagation();
-    openFromTrigger(findTrigger(event));
-  }
-  function onIntentClick(event) {
-    if (realDrawerReady() || !findTrigger(event)) return;
-    openAfterLoad(event);
-  }
-  function onIntentKeydown(event) {
-    if (realDrawerReady() || (event.key !== 'Enter' && event.key !== ' ') || !findTrigger(event))
-      return;
-    openAfterLoad(event);
+    openFromTrigger(trigger);
   }
   const loadSafely = () => {
     loadDrawer().catch(() => {});
   };
+  const prepareBoth = (released = false) =>
+    Promise.all([loadDrawer(released), prepareContent(released)]);
   function prepareForBanner() {
     if (!allowed() || !announcementReady()) return;
-    Promise.all([loadDrawer(), prepareContent()]).catch(() => {});
+    prepareBoth().catch(() => {});
   }
   function onAnnouncementState(event) {
     preparationWatch?.refresh();
@@ -1943,22 +1888,8 @@ function prepareVIPDrawerLoader() {
     if (findTrigger(event)) prepareForBanner();
   }
   function onPrepareScroll() {
-    const y = pageY();
-    const delta = y - scrollSeed.lastY;
-    if (!delta) return;
-    if (delta > 0) {
-      scrollSeed.up = 0;
-      scrollSeed.down += delta;
-      if (scrollSeed.down > 140) scrollSeed.peek = false;
-    } else {
-      scrollSeed.down = 0;
-      scrollSeed.up += -delta;
-      if (scrollSeed.up > 120 && y > innerHeight * 0.5) scrollSeed.peek = true;
-    }
-    if (y <= innerHeight * 0.5) scrollSeed.peek = false;
-    scrollSeed.lastY = y;
     // The calling handle is about to appear; arbitrary scrolling is not intent.
-    if (scrollSeed.peek) prepareForBanner();
+    if (tdbAdvanceVIPScroll(scrollSeed)) prepareForBanner();
   }
   function onPageShow(event) {
     if (
@@ -1974,49 +1905,69 @@ function prepareVIPDrawerLoader() {
   function onHashChange() {
     if (/^#vip/i.test(location.hash || '')) loadSafely();
   }
-  function arm() {
-    if (armed || realDrawerReady()) return;
-    armed = true;
-    document.addEventListener('click', onIntentClick, true);
-    document.addEventListener('keydown', onIntentKeydown, true);
-    if (demand) {
-      if (window.TDBFeatureLoading) {
-        preparationWatch = window.TDBFeatureLoading.watchIntent({
-          selector: triggerSelector,
-          enabled: announcementReady,
-          prepare: () => Promise.all([loadDrawer(), prepareContent()]),
-        });
-      } else {
-        document.addEventListener('pointerover', onPrepareIntent, true);
-        document.addEventListener('pointerdown', onPrepareIntent, true);
-        document.addEventListener('focusin', onPrepareIntent, true);
-      }
-      window.addEventListener('scroll', onPrepareScroll, { passive: true });
-      window.addEventListener('pageshow', onPageShow, { passive: true });
-      window.addEventListener('hashchange', onHashChange);
-      window.addEventListener('tdb:announcement-state', onAnnouncementState);
+  if (!realDrawerReady()) {
+    for (const type of ['click', 'keydown'])
+      document.addEventListener(type, openAfterLoad, capture);
+    if (window.TDBFeatureLoading) {
+      preparationWatch = window.TDBFeatureLoading.watchIntent({
+        selector: TDBVIPTriggerSelector,
+        enabled: announcementReady,
+        prepare: () => prepareBoth(),
+      });
+    } else {
+      for (const type of ['pointerover', 'pointerdown', 'focusin'])
+        document.addEventListener(type, onPrepareIntent, capture);
     }
+    const passive = { passive: true, signal: listeners.signal };
+    window.addEventListener('scroll', onPrepareScroll, passive);
+    window.addEventListener('pageshow', onPageShow, passive);
+    window.addEventListener('hashchange', onHashChange, passive);
+    window.addEventListener('tdb:announcement-state', onAnnouncementState, passive);
   }
 
-  arm();
   if (/^#vip/i.test(location.hash || '')) loadSafely();
-  else if (demand) {
-    onPageShow();
-  } else loadSafely();
+  else onPageShow();
 
-  window.TDBVIPDrawerLoader = Object.freeze({
+  return (window.TDBVIPDrawerLoader = Object.freeze({
     version: '1.6.0',
-    load: loadDrawer,
+    load: () => loadDrawer(),
     open: openFromTrigger,
-    prepareContent,
+    prepareContent: () => prepareContent(),
+    join(finish) {
+      // Wait for a registered native form as well as styles. Once ready api.open()
+      // reveals synchronously. The consent owner can discard this result after its deadline.
+      prepareBoth(true).then(
+        ([api]) => finish((source) => reveal(api, source)),
+        () => finish(),
+      );
+    },
     fallback: fallbackToForm,
     status: () => ({
       loaded: realDrawerReady(),
       loading: Boolean(loadingPromise) && !realDrawerReady(),
       uiReady: tdbUIIsReady(),
-      demand,
+      demand: true,
     }),
-  });
+  }));
+}
+
+// The initial runtime and the drawer use the same scroll thresholds before handoff.
+function tdbAdvanceVIPScroll(seed) {
+  const y = Math.max(window.scrollY ?? document.documentElement.scrollTop ?? 0, 0);
+  const delta = y - seed.lastY;
+  if (!delta) return false;
+  if (delta > 0) {
+    seed.up = 0;
+    seed.down += delta;
+    if (seed.down > 140) seed.peek = false;
+  } else {
+    seed.down = 0;
+    seed.up -= delta;
+    if (seed.up > 120 && y > innerHeight * 0.5) seed.peek = true;
+  }
+  if (y <= innerHeight * 0.5) seed.peek = false;
+  seed.lastY = y;
+  return seed.peek;
 }
 
 /* Hosted feature modules share the release pin; loading stays in the footer runtime. */
@@ -4452,6 +4403,16 @@ const TDBFeatureStartup = (() => {
     let incomplete = false;
     flight = (async () => {
       const failures = [];
+      const inactive = () => {
+        if (active()) return false;
+        incomplete = true;
+        return true;
+      };
+      function failed(feature, error) {
+        incomplete = true;
+        failures.push({ feature, error });
+        console.warn('[TDB runtime] Feature initialization failed:', feature, error);
+      }
       // Prepare the clinician's review excerpts before the shared review carousel starts.
       const profile = document.querySelector?.('[data-tdb-person-profile]');
       const profileAllowed = () => active() && window.TDBConsent?.allows();
@@ -4466,36 +4427,23 @@ const TDBFeatureStartup = (() => {
           );
           if (profileAllowed()) window.TDBPersonProfile.mount(profile);
         } catch (error) {
-          incomplete = true;
-          failures.push({ feature: 'People profile', error });
-          console.warn('[TDB runtime] Profile CMS selections unavailable.', error);
+          failed('People profile', error);
         }
       }
       for (const step of steps) {
-        if (!active()) {
-          incomplete = true;
-          return;
-        }
+        if (inactive()) return;
         if (done.has(step)) continue;
         await schedule(() => {
-          if (!active()) {
-            incomplete = true;
-            return;
-          }
+          if (inactive()) return;
           try {
             step();
             done.add(step);
           } catch (error) {
-            incomplete = true;
-            failures.push({ feature: step.name, error });
-            console.warn('[TDB runtime] Feature initialization failed:', step.name, error);
+            failed(step.name, error);
           }
         });
       }
-      if (!active()) {
-        incomplete = true;
-        return;
-      }
+      if (inactive()) return;
       // Healthy features can settle captured input even if a sibling failed.
       // Failed steps remain retryable; completed owners never initialise twice.
       window.dispatchEvent(new CustomEvent('tdb:features-ready', { detail: { failures } }));
@@ -5010,9 +4958,23 @@ function createHomeScrollTest() {
     mounted.forEach((owner) => owner.destroy());
     mounted.clear();
   }
+  // Only the campaign consent button owns this one-shot request. Promote the three
+  // existing owners before render/idle scheduling, without loading anything on Home.
+  function joinVIP() {
+    const finish = window.CookieScript?.instance?.vipIntent;
+    if (!finish) return;
+    try {
+      prepareFormsLoader();
+      prepareVIPFocus();
+      prepareVIPDrawerLoader().join(finish);
+    } catch {
+      finish();
+    }
+  }
   const api = Object.freeze({
     version: '1.5.0',
     refresh,
+    joinVIP,
     enhanceNavbar,
     schedule: background,
     count: () => mounted.size,
@@ -5043,6 +5005,7 @@ function createHomeScrollTest() {
     );
   // The consent handoff occurs after DOM preparation. Keep direct loading safe too.
   function start() {
+    joinVIP();
     if (typeof createHomePaintWindow === 'function') homePaintWindow = createHomePaintWindow();
     if (typeof createHomeScrollTest === 'function') homeScrollTest = createHomeScrollTest();
     window.TDBHoldAudioLoader?.start();

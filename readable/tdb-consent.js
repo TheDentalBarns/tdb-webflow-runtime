@@ -105,15 +105,8 @@
 (() => {
   'use strict';
   if (window.TDBConsentDecision) return;
-  const COOKIE_NAME = 'CookieScriptConsent';
   const ALL_CATEGORIES = ['performance', 'strict', 'targeting', 'functionality'];
-  function safeDecode(value) {
-    try {
-      return decodeURIComponent(value);
-    } catch {
-      return value;
-    }
-  }
+  const raw = () => document.cookie.match(/(?:^|;\s*)CookieScriptConsent=([^;]*)/)?.[1];
   function normaliseCategories(value, action) {
     let categories = value;
     if (typeof categories === 'string') {
@@ -123,30 +116,27 @@
         categories = categories.split(',');
       }
     }
-    if (!Array.isArray(categories)) categories = [];
-    categories = [...new Set(categories.map(String).filter(Boolean))];
-    if (action === 'accept' && categories.length === 0) categories = ALL_CATEGORIES.slice();
-    if (!categories.includes('strict')) categories.push('strict');
-    return categories;
+    const selected = new Set(
+      Array.isArray(categories) ? categories.map(String).filter(Boolean) : [],
+    );
+    if (action === 'accept' && !selected.size) return ALL_CATEGORIES.slice();
+    return [...selected.add('strict')];
   }
   function read() {
     const undecided = { action: undefined, categories: ['strict'] };
-    let row;
+    let data;
     try {
-      row = document.cookie.split('; ').find((item) => item.startsWith(`${COOKIE_NAME}=`));
+      const cookie = raw();
+      if (!cookie) return undecided;
+      try {
+        data = JSON.parse(cookie);
+      } catch {
+        data = JSON.parse(decodeURIComponent(cookie));
+      }
     } catch {
       // Restricted webviews can deny cookie access entirely. Start undecided,
       // without aborting the banner or the rest of the essential foundation.
       return undecided;
-    }
-    if (!row) return undecided;
-    const raw = row.slice(COOKIE_NAME.length + 1);
-    let data = null;
-    for (const candidate of [raw, safeDecode(raw)]) {
-      try {
-        data = JSON.parse(candidate);
-        break;
-      } catch {}
     }
     if (!data || typeof data !== 'object') return undecided;
     let action = data.action ?? data.a;
@@ -159,7 +149,7 @@
     if (data.key) state.key = data.key;
     return state;
   }
-  window.TDBConsentDecision = Object.freeze({ read });
+  window.TDBConsentDecision = Object.freeze({ read, raw });
 })();
 
 /* Native TDB consent v4.0.11. Browser helper CSS is delivered by early tdb-ui.css. */
@@ -175,24 +165,15 @@
     TEXT_OPEN_DELAY_MS = window.TDBMotionProfile?.time(70) ?? 70,
     TEXT_CLOSE_MS = window.TDBMotionProfile?.time(420) ?? 420,
     CLOSE_TOTAL_MS = TEXT_CLOSE_MS + 50;
-  let hasShown = false,
-    open = false,
+  let open = false,
     closing = false,
-    mounted = false,
     lastFocus = null,
-    openFrame1 = 0,
-    openFrame2 = 0,
+    openFrame = 0,
     textOpenTimer = 0,
     closeTimer = 0,
-    pendingAfterClose = null,
-    interactionLocked = false,
     releaseLock = null,
     refs = null,
-    textAnimations = [],
     visitDecision = null;
-  function unique(values) {
-    return [...new Set((values || []).filter(Boolean))];
-  }
   function readDecision() {
     return visitDecision
       ? { action: visitDecision.action, categories: visitDecision.categories.slice() }
@@ -202,16 +183,12 @@
     // An explicit choice applies to this visit even when a webview silently
     // drops cookie writes. It also takes precedence over an older saved choice
     // if storage becomes unavailable when someone withdraws permission.
-    visitDecision = {
-      action,
-      categories: action === 'accept' ? unique(categories) : STRICT_ONLY.slice(),
-    };
-    const storedCategories =
-        action === 'accept' ? unique(categories.filter((category) => category !== 'strict')) : [],
-      value = encodeURIComponent(
+    // Both category lists are private constants. Only readDecision exposes a copy.
+    visitDecision = { action, categories };
+    const value = encodeURIComponent(
         JSON.stringify({
           action: action,
-          categories: storedCategories,
+          categories: categories.filter((category) => category !== 'strict'),
           consenttime: Math.floor(Date.now() / 1e3),
         }),
       ),
@@ -225,8 +202,8 @@
     const saved = window.TDBConsentDecision.read();
     if (
       saved.action === action &&
-      saved.categories.length === visitDecision.categories.length &&
-      visitDecision.categories.every((category) => saved.categories.includes(category))
+      saved.categories.length === categories.length &&
+      categories.every((category) => saved.categories.includes(category))
     )
       // Keep cross-tab changes and cookie deletion authoritative where storage
       // works. Retain memory only when the explicit choice could not be saved.
@@ -250,9 +227,6 @@
   function dispatchState() {
     dispatch('CookieScriptCurrentState', api.currentState());
   }
-  function dispatchCategories(categories) {
-    categories.forEach((category) => dispatch(`CookieScriptCategory-${category}`));
-  }
   function activateWithKeyboard(element, callback) {
     element.addEventListener('click', callback);
     if (element.tagName === 'BUTTON') return;
@@ -264,78 +238,37 @@
   }
   function cancelOpenFrames() {
     clearTimeout(textOpenTimer);
-    textOpenTimer = 0;
-    if (openFrame1) cancelAnimationFrame(openFrame1);
-    if (openFrame2) cancelAnimationFrame(openFrame2);
-    openFrame1 = openFrame2 = 0;
+    cancelAnimationFrame(openFrame);
   }
   function clearTextAnimations() {
-    textAnimations.forEach((animation) => {
-      try {
-        animation.cancel();
-      } catch {}
-    });
-    textAnimations = [];
-    if (refs?.motion)
-      refs.motion.getAnimations().forEach((animation) => {
-        try {
-          animation.cancel();
-        } catch {}
-      });
+    refs.motion.getAnimations().forEach((animation) => animation.cancel());
   }
   function resetTextState() {
-    if (!refs) return;
     clearTextAnimations();
     refs.motion.classList.remove('is-consent-text-open');
     refs.motion.style.removeProperty('opacity');
     refs.motion.style.removeProperty('transform');
   }
   function animateTextOut() {
-    if (!refs) return;
     const { motion } = refs,
       computed = getComputedStyle(motion),
-      startTransform = computed.transform === 'none' ? 'translate3d(0,0,0)' : computed.transform,
-      parsedOpacity = Number.parseFloat(computed.opacity),
-      startOpacity = Number.isFinite(parsedOpacity) ? parsedOpacity : 1;
+      opacity = computed.opacity || '1',
+      transform = computed.transform || 'none',
+      easing = 'cubic-bezier(0,0,.2,1)';
     motion.classList.remove('is-consent-text-open');
     clearTextAnimations();
-    const animation = motion.animate(
-      [
-        {
-          opacity: startOpacity,
-          transform: startTransform,
-          offset: 0,
-        },
-        {
-          opacity: 0.5,
-          transform: 'translate3d(0,.2rem,0)',
-          offset: 0.2,
-        },
-        {
-          opacity: 0.15,
-          transform: 'translate3d(0,.45rem,0)',
-          offset: 0.42,
-        },
-        {
-          opacity: 0,
-          transform: 'translate3d(0,.75rem,0)',
-          offset: 0.68,
-        },
-        {
-          opacity: 0,
-          transform: 'translate3d(0,.95rem,0)',
-          offset: 1,
-        },
-      ],
+    motion.animate(
+      {
+        opacity: [opacity, 0.5, 0.15, 0, 0],
+        transform: [transform, ...[0.2, 0.45, 0.75, 0.95].map((y) => `translate3d(0,${y}rem,0)`)],
+        offset: [0, 0.2, 0.42, 0.68, 1],
+      },
       {
         duration: TEXT_CLOSE_MS,
-        easing:
-          window.TDBMotionProfile?.easing('fade', 'cubic-bezier(0,0,.2,1)') ||
-          'cubic-bezier(0,0,.2,1)',
+        easing: window.TDBMotionProfile?.easing('fade', easing) || easing,
         fill: 'forwards',
       },
     );
-    textAnimations.push(animation);
   }
   function isEditable(target) {
     return (
@@ -347,7 +280,8 @@
     );
   }
   function blockScrollKeys(event) {
-    if (!interactionLocked) return;
+    if (event.key === 'Escape') api.vipIntent?.(false);
+    if (!open) return;
     if (event.metaKey || event.ctrlKey || event.altKey || isEditable(event.target)) return;
     if (
       event.key === ' ' &&
@@ -359,50 +293,76 @@
       event.preventDefault();
   }
   function mount() {
-    if (mounted && refs) return refs;
-    const root = document.getElementById(ROOT_ID);
+    if (refs) return refs;
+    const byId = (id) => document.getElementById(id);
+    const root = byId(ROOT_ID);
     if (!root) return null;
-    const dialog = document.getElementById('tdb-consent-dialog'),
-      motion = root.querySelector('.tdb-consent-motion'),
-      accept = document.getElementById('cookiescript_accept'),
-      reject = document.getElementById('cookiescript_reject');
-    const backdrop = root.querySelector('.tdb-consent-backdrop'),
-      surface = root.querySelector('.tdb-consent-surface'),
-      scroll = root.querySelector('.tdb-consent-scroll');
+    const part = (name) => root.querySelector('.tdb-consent-' + name);
+    const dialog = byId('tdb-consent-dialog'),
+      motion = part('motion'),
+      accept = byId('cookiescript_accept'),
+      reject = byId('cookiescript_reject');
+    const backdrop = part('backdrop'),
+      surface = part('surface'),
+      scroll = part('scroll');
     if (!dialog || !motion || !accept || !reject || !backdrop || !surface || !scroll) return null;
-    refs = {
-      root: root,
-      dialog: dialog,
-      motion: motion,
-      accept: accept,
-      reject: reject,
-      backdrop: backdrop,
-      surface: surface,
-      scroll: scroll,
-    };
-    if (!mounted) {
-      activateWithKeyboard(accept, api.acceptAllAction);
-      activateWithKeyboard(reject, api.rejectAllAction);
-      dialog.addEventListener('keydown', (event) => {
-        if (event.key !== 'Tab') return;
-        const controls = [accept, reject],
-          index = controls.indexOf(document.activeElement);
-        if (event.shiftKey && index <= 0) {
-          event.preventDefault();
-          reject.focus();
-        } else if (!event.shiftKey && index === controls.length - 1) {
-          event.preventDefault();
-          accept.focus();
+    const join =
+      document.body.hasAttribute('data-tdb-vip-campaign') &&
+      dialog.querySelector('button[data-tdb-consent-join-vip]');
+    refs = { root, dialog, motion, backdrop, surface, scroll, join };
+    activateWithKeyboard(accept, api.acceptAllAction);
+    activateWithKeyboard(reject, api.rejectAllAction);
+    if (join)
+      join.addEventListener('click', () => {
+        if (!open || closing || !join.isConnected || api.vipIntent) return;
+        // The ticket is established synchronously. Either the runtime or the
+        // deadline can consume it, even if the campaign enhancement is delayed.
+        const timer = setTimeout(() => finish(), 2500);
+        function finish(reveal) {
+          if (api.vipIntent !== finish) return;
+          delete api.vipIntent;
+          clearTimeout(timer);
+          window.TDBVIPConsent?.stop();
+          if (reveal === false || open || document.activeElement?.closest('#VIP-inline')) return;
+          if (reveal) reveal(hero);
+          else {
+            const field = document.querySelector('#VIP-inline input:not([type="hidden"])');
+            field?.focus({ preventScroll: true });
+            field?.scrollIntoView({ block: 'center', behavior: 'instant' });
+          }
         }
+        api.vipIntent = finish;
+        const hero = document.querySelector('[data-tdb-vip-photo-hero] a[href="#vipform"]');
+        if (hero) lastFocus = hero;
+        window.TDBVIPConsent?.start(join, hero);
+        choose(false, true);
+        window.TDBRuntime?.joinVIP?.();
       });
-      document.addEventListener('keydown', blockScrollKeys, true);
-      mounted = true;
-    }
+    dialog.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab') return;
+      const last = join?.isConnected ? join : reject,
+        focus = document.activeElement;
+      if (event.shiftKey && (focus === accept || focus === dialog)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && focus === last) {
+        event.preventDefault();
+        accept.focus();
+      }
+    });
+    document.addEventListener('keydown', blockScrollKeys, true);
     return refs;
+  }
+  function chrome(visible) {
+    refs.surface.classList.toggle('is-consent-surface-open', visible);
+    refs.scroll.classList.toggle('is-consent-content-open', visible);
+    refs.backdrop.classList.toggle('is-consent-open', visible);
   }
   function show(immediate = false) {
     const found = mount();
     if (!found) return;
+    api.vipIntent?.(false);
+    if (found.join && readDecision().action) found.join.remove();
     const {
       root: root,
       dialog: dialog,
@@ -413,16 +373,13 @@
     } = found;
     if (open && !closing && surface.classList.contains('is-consent-surface-open')) return;
     clearTimeout(closeTimer);
-    closeTimer = 0;
-    pendingAfterClose = null;
     cancelOpenFrames();
     // The shared lock reads page geometry; acquire before any banner writes.
     if (!releaseLock)
       releaseLock = window.TDBScrollLock.acquire({
         allow: [scroll],
       });
-    if (hasShown) resetTextState();
-    hasShown = true;
+    if (closing) resetTextState();
     if (!open) lastFocus = document.activeElement;
     open = true;
     closing = false;
@@ -438,82 +395,53 @@
     root.classList.add('is-consent-active');
     root.inert = false;
     dialog.style.removeProperty('pointer-events');
-    surface.classList.remove('is-consent-surface-open');
-    scroll.classList.remove('is-consent-content-open');
-    backdrop.classList.remove('is-consent-open');
-    interactionLocked = true;
-    if (immediate === true) {
-      // The first visit has no entrance delay or moving surface/text.
-      surface.classList.add('is-consent-surface-open');
-      scroll.classList.add('is-consent-content-open');
-      backdrop.classList.add('is-consent-open');
-      motion.classList.add('is-consent-text-open');
-      dialog.focus({ preventScroll: true });
-      return;
-    }
-    openFrame1 = requestAnimationFrame(() => {
-      openFrame1 = 0;
+    chrome(false);
+    function reveal() {
       if (!open || closing) return;
-      openFrame2 = requestAnimationFrame(() => {
-        openFrame2 = 0;
-        if (!open || closing) return;
-        dialog.focus({
-          preventScroll: true,
-        });
-        surface.classList.add('is-consent-surface-open');
-        // Reveal text only where the moving cream surface already covers it.
-        scroll.classList.add('is-consent-content-open');
-        backdrop.classList.add('is-consent-open');
-        // Designer export omits transition-delay; preserve the original pause here.
-        textOpenTimer = setTimeout(() => {
-          textOpenTimer = 0;
-          if (open && !closing) motion.classList.add('is-consent-text-open');
-        }, TEXT_OPEN_DELAY_MS);
+      chrome(true);
+      dialog.focus({ preventScroll: true });
+      const text = () => motion.classList.add('is-consent-text-open');
+      if (immediate === true) text();
+      else textOpenTimer = setTimeout(text, TEXT_OPEN_DELAY_MS);
+    }
+    if (immediate === true) reveal();
+    else
+      openFrame = requestAnimationFrame(() => {
+        openFrame = requestAnimationFrame(reveal);
       });
-    });
   }
-  function finishHide() {
-    if (!refs) return;
+  function finishHide(afterClose) {
     const { root } = refs;
     resetTextState();
     root.classList.remove('is-consent-active');
     root.removeAttribute('data-tdb-consent-instant');
-    refs.surface.classList.remove('is-consent-surface-open');
-    refs.scroll.classList.remove('is-consent-content-open');
-    refs.backdrop.classList.remove('is-consent-open');
+    chrome(false);
+    if (lastFocus?.isConnected) lastFocus.focus?.({ preventScroll: true });
     root.inert = true;
     root.setAttribute('aria-hidden', 'true');
-    interactionLocked = false;
     if (releaseLock) {
       releaseLock();
       releaseLock = null;
     }
     open = false;
     closing = false;
-    const afterClose = pendingAfterClose;
-    pendingAfterClose = null;
-    if (lastFocus instanceof HTMLElement && document.contains(lastFocus))
-      lastFocus.focus({
-        preventScroll: true,
-      });
-    if (typeof afterClose === 'function') afterClose();
+    afterClose();
     // hide() has no CookieScriptClose event in the compatibility contract.
     // Still settle a pending video request when settings were simply closed.
     window.TDBConsent?.settle?.();
   }
-  function hide(afterClose) {
+  function hide(afterClose, immediate = false) {
     const found = mount();
     if (!found) {
-      if (typeof afterClose === 'function') afterClose();
+      afterClose();
       return;
     }
-    const { root: root, surface: surface, backdrop: backdrop } = found;
+    const { root } = found;
     if (closing) return;
     cancelOpenFrames();
     clearTimeout(closeTimer);
-    pendingAfterClose = typeof afterClose === 'function' ? afterClose : null;
-    if (!root.classList.contains('is-consent-active')) {
-      finishHide();
+    if (immediate || !root.classList.contains('is-consent-active')) {
+      finishHide(afterClose);
       return;
     }
     closing = true;
@@ -521,32 +449,21 @@
     root.removeAttribute('data-tdb-consent-instant');
     animateTextOut();
     refs.dialog.style.pointerEvents = 'none';
-    surface.classList.remove('is-consent-surface-open');
-    refs.scroll.classList.remove('is-consent-content-open');
-    backdrop.classList.remove('is-consent-open');
-    closeTimer = setTimeout(finishHide, CLOSE_TOTAL_MS);
+    chrome(false);
+    closeTimer = setTimeout(() => finishHide(afterClose), CLOSE_TOTAL_MS);
   }
-  function acceptAll() {
+  function choose(all, immediate) {
     if (closing) return;
-    writeDecision('accept', ALL_CATEGORIES);
+    const categories = all ? ALL_CATEGORIES : STRICT_ONLY;
+    writeDecision(all ? 'accept' : 'reject', categories);
     hide(() => {
-      api.onAcceptAll();
-      dispatch('CookieScriptAcceptAll');
+      if (all) api.onAcceptAll();
+      else api.onReject();
+      dispatch(all ? 'CookieScriptAcceptAll' : 'CookieScriptReject');
       dispatchState();
-      dispatchCategories(ALL_CATEGORIES);
-      pushConsentUpdate(ALL_CATEGORIES);
-    });
-  }
-  function rejectAll() {
-    if (closing) return;
-    writeDecision('reject', STRICT_ONLY);
-    hide(() => {
-      api.onReject();
-      dispatch('CookieScriptReject');
-      dispatchState();
-      dispatchCategories(STRICT_ONLY);
-      pushConsentUpdate(STRICT_ONLY);
-    });
+      categories.forEach((category) => dispatch(`CookieScriptCategory-${category}`));
+      pushConsentUpdate(categories);
+    }, immediate);
   }
   const api = {
     __tdbLite: true,
@@ -566,11 +483,10 @@
     show: show,
     showDetails: show,
     hide: () => hide(() => api.onClose()),
-    acceptAllAction: acceptAll,
-    rejectAllAction: rejectAll,
+    acceptAllAction: () => choose(true),
+    rejectAllAction: () => choose(false),
     acceptAction(categories) {
-      if (Array.isArray(categories) && categories.includes('performance')) acceptAll();
-      else rejectAll();
+      choose(Array.isArray(categories) && categories.includes('performance'));
     },
     applyCurrentCookiesState: dispatchState,
     forceDispatchCSLoadEvent() {
@@ -578,8 +494,8 @@
     },
     getCookieValueForQueryArg() {
       try {
-        const row = document.cookie.split('; ').find((item) => item.startsWith(`${COOKIE_NAME}=`));
-        return row ? `${COOKIE_NAME}=${encodeURIComponent(row.slice(COOKIE_NAME.length + 1))}` : '';
+        const raw = window.TDBConsentDecision.raw();
+        return raw == null ? '' : `${COOKIE_NAME}=${encodeURIComponent(raw)}`;
       } catch {
         return '';
       }
@@ -588,8 +504,7 @@
   window.CookieScript = window.CookieScript || function CookieScript() {};
   window.CookieScript.instance = api;
   window.CookieScript.init = () => api;
-  window.CookieScript.autoDisable = () => {};
-  window.CookieScript.autoDisableStop = () => {};
+  window.CookieScript.autoDisable = window.CookieScript.autoDisableStop = () => {};
   function boot() {
     const state = readDecision();
     if (!state.action) show(true);
@@ -843,26 +758,27 @@
   const subscribers = new Set();
   let decisionKey = '',
     videoPresent = false,
-    videoFlight = null,
     pendingVideo = null;
   const videoSelector =
     '[data-vimeo-hero-shell],[data-vimeo-ambient-init],[data-vimeo-content-init]';
   const quoteSelector = '[data-tdb-team-quotes][data-tdb-team-cms]';
-  let quotePresent = false,
-    quoteFlight = null;
+  let quotePresent = false;
   const pendingQuotes = new Map();
   // The journey planner is available after either cookie choice, including
   // essential-only. Before a decision, its reserved space opens the banner.
   const mapGates = new Map();
-  const mapGateAttributes = ['role', 'tabindex', 'aria-label', 'aria-haspopup'];
+  const mapGateAttributes = {
+    role: 'button',
+    tabindex: '0',
+    'aria-label': 'Choose cookie preferences to use the interactive map',
+    'aria-haspopup': 'dialog',
+  };
   function syncMapGates() {
     const blocked = !allows();
     for (const [canvas, original] of mapGates) {
       if (blocked) {
-        canvas.setAttribute('role', 'button');
-        canvas.setAttribute('tabindex', '0');
-        canvas.setAttribute('aria-label', 'Choose cookie preferences to use the interactive map');
-        canvas.setAttribute('aria-haspopup', 'dialog');
+        for (const [name, value] of Object.entries(mapGateAttributes))
+          canvas.setAttribute(name, value);
       } else if (canvas.getAttribute('aria-haspopup') === 'dialog') {
         for (const [name, value] of original)
           if (value === null) canvas.removeAttribute(name);
@@ -884,33 +800,26 @@
     canvas.focus({ preventScroll: true });
     showCookieSettings();
   }
-  let runtimeFlight = null,
-    runtimeReady = false,
-    runtimeAttempts = 0,
-    runtimeRetry = 0;
+  let runtimeRequested = false,
+    runtimeAttempts = 0;
   function releaseRuntime() {
-    if (!gatesReady || !allows() || window.CookieScript?.instance?.isOpen?.()) return;
-    if (runtimeReady || runtimeFlight || runtimeRetry || runtimeAttempts >= 2) return;
+    if (runtimeRequested || !gatesReady || !allows() || window.CookieScript?.instance?.isOpen?.())
+      return;
+    runtimeRequested = true;
     runtimeAttempts++;
-    runtimeFlight = (async () => {
-      if (!window.TDBModules) throw Error('Shared registry unavailable');
+    (async () => {
       await window.TDBModules.load(new URL('tdb-runtime.js', base).href, {
         attribute: 'data-tdb-runtime',
         ready: () => typeof window.TDBRuntime?.refresh === 'function',
       });
-      runtimeReady = true;
-    })()
-      .catch((error) => {
-        console.warn('TDB Runtime handoff failed:', error);
-        if (runtimeAttempts < 2)
-          runtimeRetry = setTimeout(() => {
-            runtimeRetry = 0;
-            releaseRuntime();
-          }, 1000);
-      })
-      .finally(() => {
-        runtimeFlight = null;
-      });
+    })().catch((error) => {
+      console.warn('TDB Runtime handoff failed:', error);
+      if (runtimeAttempts < 2)
+        setTimeout(() => {
+          runtimeRequested = false;
+          releaseRuntime();
+        }, 1000);
+    });
   }
 
   // One permission boundary. A category alone is not a valid saved decision.
@@ -954,36 +863,49 @@
     markVideo(pendingVideo, 'idle');
     pendingVideo = null;
   }
-  function releaseVideo() {
-    if (!videoPresent || !allows('functionality')) return Promise.resolve(null);
-    if (videoFlight) return videoFlight;
-    videoFlight = (async () => {
-      if (!window.TDBModules) throw new Error('Shared dependency registry unavailable');
-      await window.TDBModules.load(new URL('tdb-vimeo-loader.js', base), {
-        attribute: 'data-tdb-vimeo-loader',
-        ready: () => !!window.TDBVimeoLoader,
-        timeout: 15000,
-      });
+  // Both consent-controlled features share the same registry and retry lifetime.
+  // Each still owns its permission gate and the work to replay after loading.
+  function feature(file, marker, owner, enabled, activate, reset, timeout) {
+    let flight;
+    return () => {
+      if (!enabled()) return Promise.resolve(null);
+      return (flight ||= (async () => {
+        await window.TDBModules.load(new URL(file, base), {
+          attribute: 'data-tdb-' + marker,
+          ready: () => !!window[owner],
+          timeout,
+        });
+        return activate(window[owner]);
+      })()
+        .catch((error) => {
+          reset();
+          console.warn(error.message);
+          return null;
+        })
+        .finally(() => {
+          flight = null;
+        }));
+    };
+  }
+  const releaseVideo = feature(
+    'tdb-vimeo-loader.js',
+    'vimeo-loader',
+    'TDBVimeoLoader',
+    () => videoPresent && allows('functionality'),
+    async (loader) => {
       if (!allows('functionality')) return null;
       while (pendingVideo && allows('functionality')) {
         const target = pendingVideo;
         pendingVideo = null;
         if (!target.isConnected) continue;
         target.querySelector('[data-vimeo-control="play"]')?.setAttribute('aria-busy', 'false');
-        await window.TDBVimeoLoader.play(target);
+        await loader.play(target);
       }
-      return window.TDBVimeoLoader;
-    })()
-      .catch((error) => {
-        clearVideo();
-        console.warn(error.message);
-        return null;
-      })
-      .finally(() => {
-        videoFlight = null;
-      });
-    return videoFlight;
-  }
+      return loader;
+    },
+    clearVideo,
+    15000,
+  );
   function settle() {
     if (!gatesReady) return;
     syncMapGates();
@@ -1007,17 +929,12 @@
   }
   // Owner quotes are a local enhancement: either saved choice releases their
   // proximity observer. Explicit interaction can start just that quote sooner.
-  function releaseQuotes() {
-    if (!quotePresent || (!allows() && !pendingQuotes.size)) return Promise.resolve(null);
-    if (quoteFlight) return quoteFlight;
-    quoteFlight = (async () => {
-      if (!window.TDBModules) throw new Error('Shared dependency registry unavailable');
-      // Reviews use this same canonical URL, so concurrent consumers share one request.
-      await window.TDBModules.load(new URL('tdb-quote-carousel.js', base), {
-        attribute: 'data-tdb-team-quote-runtime',
-        ready: () => !!window.TDBQuoteCarousel,
-      });
-      const quotes = window.TDBQuoteCarousel;
+  const releaseQuotes = feature(
+    'tdb-quote-carousel.js',
+    'team-quote-runtime',
+    'TDBQuoteCarousel',
+    () => quotePresent && (allows() || pendingQuotes.size),
+    async (quotes) => {
       if (allows()) quotes.refresh();
       while (pendingQuotes.size) {
         const [root, keys] = pendingQuotes.entries().next().value;
@@ -1025,17 +942,9 @@
         if (root.isConnected) await quotes.activate(root, keys);
       }
       return quotes;
-    })()
-      .catch((error) => {
-        pendingQuotes.clear();
-        console.warn(error.message);
-        return null;
-      })
-      .finally(() => {
-        quoteFlight = null;
-      });
-    return quoteFlight;
-  }
+    },
+    () => pendingQuotes.clear(),
+  );
   function quoteIntent(event) {
     const root = event.target.closest?.(quoteSelector);
     if (!root || window.TDBQuoteCarousel?.isMounted(root)) return;
@@ -1082,7 +991,7 @@
     document.querySelectorAll('[data-tdb-journey-map]').forEach((canvas) => {
       mapGates.set(
         canvas,
-        mapGateAttributes.map((name) => [name, canvas.getAttribute(name)]),
+        Object.keys(mapGateAttributes).map((name) => [name, canvas.getAttribute(name)]),
       );
     });
     if (mapGates.size) {
@@ -1130,9 +1039,7 @@
       performanceScripts.set(key, entry);
     }
     if (
-      entry.status === 'requested' ||
-      entry.status === 'loaded' ||
-      entry.status === 'existing' ||
+      !['idle', 'failed'].includes(entry.status) ||
       entry.retryTimer ||
       entry.attempts >= MAX_SCRIPT_ATTEMPTS
     )
@@ -1157,17 +1064,16 @@
     entry.attempts++;
     state[key] = true;
 
-    function cleanup() {
-      script.removeEventListener('load', loaded);
-      script.removeEventListener('error', failed);
+    function settle() {
+      script.onload = script.onerror = null;
     }
-    function loaded() {
-      cleanup();
+    script.onload = () => {
+      settle();
       script.dataset.tdbLoaded = 'true';
       entry.status = 'loaded';
-    }
-    function failed() {
-      cleanup();
+    };
+    script.onerror = () => {
+      settle();
       script.remove();
       state[key] = false;
       entry.status = 'failed';
@@ -1178,9 +1084,7 @@
           requestPerformanceScript(key, src, marker);
         }, SCRIPT_RETRY_DELAY);
       }
-    }
-    script.addEventListener('load', loaded);
-    script.addEventListener('error', failed);
+    };
     document.head.appendChild(script);
   }
 
@@ -1276,20 +1180,15 @@
       showCookieSettings();
     });
 
-    window.addEventListener('CookieScriptLoaded', handleCookieScriptReady);
-
-    window.addEventListener('CookieScriptAccept', handleCookieScriptReady);
-    window.addEventListener('CookieScriptAcceptAll', handleCookieScriptReady);
-
-    window.addEventListener('CookieScriptCategory-performance', loadPerformanceScripts);
-
-    window.addEventListener('CookieScriptReject', settle);
-    window.addEventListener('CookieScriptClose', settle);
-    [
-      'CookieScriptCurrentState',
-      'CookieScriptAcceptSelection',
-      'CookieScriptCategory-functionality',
-    ].forEach((type) => window.addEventListener(type, settle));
+    const listen = (events, handler) => {
+      for (const name of events) window.addEventListener('CookieScript' + name, handler);
+    };
+    listen(['Loaded', 'Accept', 'AcceptAll'], handleCookieScriptReady);
+    listen(['Category-performance'], loadPerformanceScripts);
+    listen(
+      ['Reject', 'Close', 'CurrentState', 'AcceptSelection', 'Category-functionality'],
+      settle,
+    );
   }
 
   bindEvents();
