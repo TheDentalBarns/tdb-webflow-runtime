@@ -7,10 +7,10 @@
       "sources": [
         "src/banner/announcement.js"
       ],
-      "sha256": "25b1d411f76c07d496b49fb44ad3127c4ef9d301085c9d1acdbc5336ba9b34be",
-      "raw": 12113,
-      "gzip": 4671,
-      "brotli": 4106
+      "sha256": "99ecfa1d674e6f551af5b77ee7b111e5525505362447f2116f9adbf4bdf8e07d",
+      "raw": 12180,
+      "gzip": 4686,
+      "brotli": 4115
     },
     "dist/tdb-attribution.min.js": {
       "sources": [
@@ -266,10 +266,10 @@
       "sources": [
         "src/journey/journey.js"
       ],
-      "sha256": "54d4a383c66d65c422edd48b9510fd7bf798bc91b248ece1a0ab659ea0514d92",
-      "raw": 27002,
-      "gzip": 9885,
-      "brotli": 8704
+      "sha256": "00eb671a9c8119a0a20ffc2d452081f6eab2aaeedeca24c6fad00a6b6729e195",
+      "raw": 27210,
+      "gzip": 9950,
+      "brotli": 8765
     },
     "dist/tdb-legacy-review-drawer.js": {
       "sources": [

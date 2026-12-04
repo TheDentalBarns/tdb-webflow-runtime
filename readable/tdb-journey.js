@@ -548,7 +548,8 @@
         gmpClickable: true,
         content: pin,
       });
-      owner.pinClick = owner.marker.addListener('click', () => openBusiness(owner, InfoWindow));
+      owner.pinClick = () => openBusiness(owner, InfoWindow);
+      owner.marker.addEventListener('gmp-click', owner.pinClick);
       owner.mapTypes = { AdvancedMarkerElement };
       if (owner.arrive) owner.arrive.disabled = Boolean(owner.running);
       owner.root.dataset.journeyMap = 'ready';
@@ -727,7 +728,9 @@
     }
   }
   function clearArrival(owner) {
-    owner.arrivalMarkers.forEach((marker) => {
+    owner.arrivalMarkers.forEach(({ marker, toggle, escape }) => {
+      marker.removeEventListener('gmp-click', toggle);
+      marker.removeEventListener('keydown', escape);
       marker.content?.getAnimations?.().forEach((animation) => animation.cancel());
       marker.map = null;
     });
@@ -994,7 +997,7 @@
               easing: motion.easing('travel', 'ease'),
             });
         };
-        marker.addListener('click', () => {
+        const toggle = () => {
           const expand = content.getAttribute('aria-expanded') !== 'true';
           closeExpandedPin?.();
           closeExpandedPin = null;
@@ -1002,14 +1005,16 @@
             setExpanded(true);
             closeExpandedPin = () => setExpanded(false);
           }
-        });
-        marker.addEventListener?.('keydown', (event) => {
+        };
+        const escape = (event) => {
           if (event.key !== 'Escape') return;
           event.stopPropagation();
           closeExpandedPin?.();
           closeExpandedPin = null;
-        });
-        owner.arrivalMarkers.push(marker);
+        };
+        marker.addEventListener('gmp-click', toggle);
+        marker.addEventListener('keydown', escape);
+        owner.arrivalMarkers.push({ marker, toggle, escape });
       };
       mark(data.parking, 'Free parking', 'parking', '');
       const glassRoutes =
@@ -1228,7 +1233,7 @@
     busy(owner.canvas, false);
     busy(owner.button, false);
     owner.info?.close();
-    owner.pinClick?.remove();
+    if (owner.pinClick) owner.marker?.removeEventListener('gmp-click', owner.pinClick);
     owner.info = owner.pinClick = owner.placeFlight = null;
     if (owner.marker) owner.marker.map = null;
     if (owner.map) window.google?.maps?.event?.clearInstanceListeners(owner.map);

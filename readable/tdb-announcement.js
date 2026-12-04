@@ -191,7 +191,10 @@
         digitSlots.forEach(({ ticker }) => ticker.settle());
       }
       attribute(button, 'tabindex', visible ? 0 : -1);
-      attribute(shell, 'aria-hidden', !visible);
+      // The drawer owns focus restoration. Let focus leave the trigger before
+      // hiding its ancestor from assistive technology.
+      button.toggleAttribute('inert', !visible);
+      attribute(shell, 'aria-hidden', !visible && !shell.contains(document.activeElement));
       // Publish readiness only after data, markup and applied styles have settled.
       const ready =
         started && !shell.hidden && !shell.hasAttribute('data-tdb-announcement-pending');
