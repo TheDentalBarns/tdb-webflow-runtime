@@ -110,7 +110,7 @@
       const style = document.createElement('style');
       style.setAttribute('data-tdb-scroll-lock-css', '');
       style.textContent =
-        'html.tdb-scroll-locked {\n  overflow: hidden !important;\n  overscroll-behavior: none;\n}\nhtml.tdb-scroll-locked body {\n  padding-right: var(--tdb-scroll-lock-padding) !important;\n}';
+        'html.tdb-scroll-locked{overflow:hidden !important;overscroll-behavior:none}html.tdb-scroll-locked body{padding-right:var(--tdb-scroll-lock-padding) !important}';
       document.head.append(style);
     }
     previousLenis = document.body.getAttribute('data-lenis-prevent');
@@ -186,7 +186,8 @@
 /* Native TDB consent v4.0.11. Browser helper CSS is delivered by early tdb-ui.css. */
 (() => {
   'use strict';
-  if (window.CookieScript?.instance?.__tdbNative) return;
+  const script = (window.CookieScript ||= function CookieScript() {});
+  if (script.instance?.__tdbNative) return;
   const VERSION = '4.0.11',
     COOKIE_NAME = 'CookieScriptConsent',
     COOKIE_DAYS = 30,
@@ -207,7 +208,8 @@
     visitDecision = null;
   const focus = (element) => element?.focus({ preventScroll: true });
   const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const cookie = window.TDBConsentCookie;
+  const cookie = window.TDBConsentCookie,
+    byId = (id) => document.getElementById(id);
   function savedDecision() {
     const record = cookie.read(),
       action = cookie.action(record);
@@ -272,7 +274,7 @@
   function pushConsentUpdate(categories) {
     window.dataLayer = window.dataLayer || [];
     window.dataLayer.push({
-      event: `CookieScriptConsentUpdated[${categories.join(',')}]`,
+      event: `${COOKIE_NAME}Updated[${categories.join(',')}]`,
     });
   }
   function dispatchState() {
@@ -291,11 +293,8 @@
     clearTimeout(textOpenTimer);
     cancelAnimationFrame(openFrame);
   }
-  function clearTextAnimations() {
-    refs.motion.getAnimations().forEach((animation) => animation.cancel());
-  }
   function resetTextState() {
-    clearTextAnimations();
+    refs.motion.getAnimations().forEach((animation) => animation.cancel());
     refs.motion.classList.remove('is-consent-text-open');
   }
   function animateTextOut() {
@@ -304,8 +303,7 @@
       opacity = computed.opacity || '1',
       transform = computed.transform || 'none',
       easing = 'cubic-bezier(0,0,.2,1)';
-    motion.classList.remove('is-consent-text-open');
-    clearTextAnimations();
+    resetTextState();
     motion.animate(
       {
         opacity: [opacity, 0.5, 0.15, 0, 0],
@@ -327,19 +325,24 @@
   }
   function blockScrollKeys(event) {
     if (api.vipIntent) {
-      const handle = refs.drawer?.firstElementChild;
-      if (event.key === 'Tab' && handle) {
-        event.preventDefault();
+      const { key, target, type } = event,
+        drawer = refs.drawer,
+        handle = drawer?.firstElementChild;
+      const inside = drawer?.contains(target);
+      if (key === 'Tab' || (type === 'focusin' && !inside && !target.closest?.('#VIP-inline')))
         focus(handle);
-      } else if (
-        event.key === 'Escape' ||
-        (handle?.contains(event.target) &&
-          (!event.key || event.key === ' ' || event.key === 'Enter'))
-      ) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
+      else if (
+        key === 'Escape' ||
+        (type === 'focusin' && !inside) ||
+        (handle?.contains(target) && (type === 'click' || key === ' ' || key === 'Enter'))
+      )
         api.vipIntent(false);
-      }
+      else if (key || inside) return;
+      // A second touch can hit the hero while the two panels are crossing.
+      // Suppress pointer focus and activation until the real modal owns input.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
     }
     if (!open) return;
     if (event.metaKey || event.ctrlKey || event.altKey || isEditable(event.target)) return;
@@ -349,7 +352,6 @@
   }
   function mount() {
     if (refs) return refs;
-    const byId = (id) => document.getElementById(id);
     const root = byId(ROOT_ID);
     if (!root) return;
     const part = (name) => root.querySelector('.tdb-consent-' + name);
@@ -368,12 +370,15 @@
     activateWithKeyboard(accept, api.acceptAllAction);
     activateWithKeyboard(reject, api.rejectAllAction);
     if (join) {
-      window.addEventListener('click', blockScrollKeys, true);
+      for (const type of ['pointerdown', 'click', 'focusin'])
+        window.addEventListener(type, blockScrollKeys, true);
+      window.addEventListener('pagehide', () => api.vipIntent?.(false));
       join.addEventListener('click', () => {
         if (!open || closing || !join.isConnected || api.vipIntent) return;
         const drawer = (refs.drawer = byId('tdb-vip-drawer'));
         const classes = drawer?.classList;
         const hero = document.querySelector('[data-tdb-vip-photo-hero] a');
+        const control = drawer?.firstElementChild || hero;
         const reduced = drawer && reducedMotion();
         // Transfer the existing lease while the empty shell is moving.
         const release = releaseLock;
@@ -391,7 +396,7 @@
             drawer?.toggleAttribute('inert', !classes.contains('is-peeking'));
           }
           if (reduced) drawer.style.transitionDuration = '';
-          window.TDBVIPConsent?.stop();
+          control?.removeAttribute('aria-busy');
           if (reveal && !cancelled) reveal(hero);
           release?.();
           if (!reveal && !cancelled) {
@@ -409,9 +414,9 @@
         drawer?.removeAttribute('inert');
         drawer?.removeAttribute('aria-hidden');
         classes?.add('is-ready', 'is-vip-opening', 'is-open');
+        control?.setAttribute('aria-busy', 'true');
         choose(false, true);
         focus(drawer?.firstElementChild);
-        window.TDBVIPConsent?.start(join, hero, drawer);
         window.TDBRuntime?.joinVIP?.();
       });
     }
@@ -462,7 +467,6 @@
     if (!open) lastFocus = document.activeElement;
     open = true;
     closing = false;
-    root.toggleAttribute('data-tdb-consent-instant', instant);
     root.setAttribute('aria-hidden', 'false');
     root.classList.add('is-consent-active');
     root.inert = false;
@@ -515,7 +519,6 @@
       if (!handoff) releaseConsent(afterClose);
     }
     if (root.classList.contains('is-consent-active') && !(handoff && reducedMotion())) {
-      root.removeAttribute('data-tdb-consent-instant');
       closing = true;
       // Move only the departing, noninteractive consent below the real drawer.
       if (handoff) root.style.zIndex = '2147482999';
@@ -578,7 +581,6 @@
       }
     },
   };
-  const script = (window.CookieScript ||= function CookieScript() {});
   script.instance = api;
   script.init = () => api;
   script.autoDisable = script.autoDisableStop = () => {};
@@ -587,7 +589,7 @@
     if (!state.action) show(true);
     else if (!open) {
       // Saved choices need state/events now; bind controls only on show().
-      const root = document.getElementById(ROOT_ID);
+      const root = byId(ROOT_ID);
       if (root) root.inert = true;
     }
     dispatch('Loaded');
@@ -1122,17 +1124,16 @@
       const style = document.createElement('style');
       style.setAttribute('data-tdb-phone-landscape-css', '');
       style.textContent =
-        'html.tdb-phone-landscape #tdb-elfsight-timer-shell,\nhtml.tdb-phone-landscape #tdb-vip-drawer:not(.is-open):not(.is-closing),\nhtml.tdb-phone-landscape:not(:has(.navbar10_component .w--open,.navbar10_component [data-nav-menu-open])) :is(.navbar10_component,.navbar-bg_layer) {\n  display: none !important;\n}';
+        'html.tdb-phone-landscape #tdb-elfsight-timer-shell,html.tdb-phone-landscape #tdb-vip-drawer:not(.is-open,.is-closing):is(.is-peeking,:not([data-tdb-vip-campaign] *)),html.tdb-phone-landscape:not(:has(.navbar10_component :is(.w--open,[data-nav-menu-open]))) :is(.navbar10_component,.navbar-bg_layer){display:none !important}';
       document.head.append(style);
     }
     document.documentElement.classList.toggle('tdb-phone-landscape', active);
   }
   update();
-  touch.addEventListener('change', update);
-  landscape.addEventListener('change', update);
-  screen.orientation?.addEventListener('change', update);
-  window.addEventListener('orientationchange', update);
-  window.addEventListener('resize', update, { passive: true });
+  for (const source of [touch, landscape, screen.orientation])
+    source?.addEventListener('change', update);
+  for (const type of ['orientationchange', 'resize'])
+    window.addEventListener(type, update, { passive: true });
 })();
 
 /* TDBNavbarState v1.0.0. One change observer shared by the basic/enhanced nav.

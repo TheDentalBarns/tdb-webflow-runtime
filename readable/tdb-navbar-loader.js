@@ -15,17 +15,16 @@
       const style = document.createElement('style');
       style.setAttribute('data-tdb-phone-landscape-css', '');
       style.textContent =
-        'html.tdb-phone-landscape #tdb-elfsight-timer-shell,\nhtml.tdb-phone-landscape #tdb-vip-drawer:not(.is-open):not(.is-closing),\nhtml.tdb-phone-landscape:not(:has(.navbar10_component .w--open,.navbar10_component [data-nav-menu-open])) :is(.navbar10_component,.navbar-bg_layer) {\n  display: none !important;\n}';
+        'html.tdb-phone-landscape #tdb-elfsight-timer-shell,html.tdb-phone-landscape #tdb-vip-drawer:not(.is-open,.is-closing):is(.is-peeking,:not([data-tdb-vip-campaign] *)),html.tdb-phone-landscape:not(:has(.navbar10_component :is(.w--open,[data-nav-menu-open]))) :is(.navbar10_component,.navbar-bg_layer){display:none !important}';
       document.head.append(style);
     }
     document.documentElement.classList.toggle('tdb-phone-landscape', active);
   }
   update();
-  touch.addEventListener('change', update);
-  landscape.addEventListener('change', update);
-  screen.orientation?.addEventListener('change', update);
-  window.addEventListener('orientationchange', update);
-  window.addEventListener('resize', update, { passive: true });
+  for (const source of [touch, landscape, screen.orientation])
+    source?.addEventListener('change', update);
+  for (const type of ['orientationchange', 'resize'])
+    window.addEventListener(type, update, { passive: true });
 })();
 
 /* TDBNavbarState v1.0.0. One change observer shared by the basic/enhanced nav.

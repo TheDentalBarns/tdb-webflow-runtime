@@ -17,7 +17,7 @@ At Webflow's small breakpoint (up to 767 CSS pixels), allow 6rem between the bot
 - The tap starts the existing VIP drawer's upward movement immediately. The cookie sheet slides down behind it. The departing sheet no longer receives taps or focus, and the scroll lock passes to the drawer. With reduced motion enabled the surfaces switch directly.
 - The drawer can start moving before the form, drawer controller or appointment announcement has loaded. The ordinary drawer controller takes over the open shell when the form is ready. The template's CMS values and the separate permission to contact the visitor still belong to the form.
 
-The site entry requests `tdb-vip-consent.js` in parallel with the essential foundation only on the marked VIP template when the visitor has no saved choice. The template supplies the native button. If the drawer misses its 2.5-second deadline, focus moves to the first field in the existing inline form. A late response must leave someone typing there undisturbed. The existing hero Join VIP link is the return target when the visitor closes the drawer.
+The template supplies the native button. The existing consent controller binds it on the marked VIP page and owns the handoff. It needs no separate startup download. While the two sheets are moving, a second tap cannot activate the underlying page. If the drawer misses its 2.5-second deadline, focus moves to the first field in the existing inline form. A late response must leave someone typing there undisturbed. The existing hero Join VIP link is the return target when the visitor closes the drawer.
 
 ## Verification and rollback
 
@@ -25,7 +25,9 @@ Test a fresh visit with no saved consent on a generic VIP entry and on Signature
 
 Also check the handoff on a short phone viewport. Scroll to the last action, tap it and sample the real cookie and drawer positions during the transition. The drawer must be above the outgoing sheet. Repeat with reduced motion, with the runtime held back, and with a close during loading. No real form submission is needed.
 
-On a fresh Home or Contact visit, the only initial TDB JavaScript requests are `tdb-start.min.js` and `tdb-foundation.js`. Compare their combined encoded response bodies against the previous staging release when changing the shared consent owner. Neither the standard notice nor a returning VIP visit requests the campaign helper.
+In phone landscape, verify that the drawer visibly travels up from the bottom of the screen. An immediately open drawer can still have skipped the transition. On a narrow portrait screen, tap the exposed part of the departing cookie sheet a second time. That tap must leave the URL, focus and number of open drawers unchanged.
+
+On a fresh Home or Contact visit, the only initial TDB JavaScript requests are `tdb-start.min.js` and `tdb-foundation.js`. A fresh VIP visit uses those same two files. Compare their combined encoded response bodies against the previous staging release when changing the shared consent owner.
 
 When testing a constrained WebKit session, verify the drawer stylesheet is requested once and the first field accepts input. WebKit can fire the stylesheet load event before its computed readiness flag becomes visible. The shared CSS loader briefly waits for the loaded sheet to take effect before retrying it. Genuine failures continue through the normal retry or inline-form fallback.
 

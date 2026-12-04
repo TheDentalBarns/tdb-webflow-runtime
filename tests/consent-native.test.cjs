@@ -34,7 +34,8 @@ function setup(cookie, fontGate, extraMarkup = '') {
  };
  const fontCalls=[];
  if(fontGate)Object.defineProperty(w.document,'fonts',{value:{check:()=>false,load:(font,text)=>{fontCalls.push([font,text]);return fontGate;}}});
- w.Element.prototype.getAnimations=()=>[];
+ const finished=[];
+ w.Element.prototype.getAnimations=function(){return [{finish:()=>finished.push(this.classList[0]),cancel(){}}];};
  w.Element.prototype.animate=()=>({cancel(){},finished:Promise.resolve()});
  if(cookie)w.document.cookie='CookieScriptConsent='+encodeURIComponent(JSON.stringify(cookie))+'; Path=/';
  const bindings=[];
@@ -45,11 +46,11 @@ function setup(cookie, fontGate, extraMarkup = '') {
  };
  for(const event of ['CookieScriptLoaded','CookieScriptCurrentState','CookieScriptAcceptAll','CookieScriptReject','CookieScriptCategory-performance','CookieScriptCategory-strict','CookieScriptCategory-targeting','CookieScriptCategory-functionality'])w.addEventListener(event,()=>events.push(event));
  w.eval(source);w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
- return {dom,w,events,bindings,fontCalls,api:w.CookieScript.instance,root:w.document.getElementById('tdb-consent-root')};
+ return {dom,w,events,bindings,fontCalls,finished,api:w.CookieScript.instance,root:w.document.getElementById('tdb-consent-root')};
 }
 (async()=>{
  let x=setup();
- assert.equal(x.root.hasAttribute('data-tdb-consent-instant'),true,'first visit suppresses opening transitions');
+ assert.deepEqual(x.finished,['tdb-consent-backdrop','tdb-consent-surface','tdb-consent-scroll','tdb-consent-motion'],'first visit finishes all four opening transitions before paint');
  assert.equal(x.w.document.activeElement.id,'tdb-consent-dialog','initial dialog takes focus immediately');
  assert.equal(x.root.getAttribute('aria-hidden'),'false');assert.equal(x.w.TDBScrollLock.active,true);
  assert.equal(x.api.isOpen(),true,'open state is available to nested dialogs');
@@ -59,7 +60,7 @@ function setup(cookie, fontGate, extraMarkup = '') {
  assert.equal(x.w.document.querySelectorAll('#tdb-consent-root').length,1);
  assert.deepEqual(Array.from(x.api.currentState().categories),['strict']);
  x.events.length=0;x.w.document.getElementById('cookiescript_accept').click();
- assert.equal(x.root.hasAttribute('data-tdb-consent-instant'),false,'existing close transitions are restored');
+ assert.equal(x.finished.length,4,'the existing close transitions are allowed to run');
  assert.equal(x.api.currentState().action,'accept');assert.deepEqual(x.events,[]);assert.equal(x.w.TDBScrollLock.active,true);
  assert.equal(x.api.isOpen(),true,'closing banner retains dialog ownership');
  assert.equal(x.root.querySelector('.tdb-consent-scroll').classList.contains('is-consent-content-open'),false,'content remains clipped to the departing surface');
@@ -76,7 +77,7 @@ function setup(cookie, fontGate, extraMarkup = '') {
  assert.deepEqual(x.events,['CookieScriptLoaded','CookieScriptCurrentState'],'saved choice still announces its state');
  assert.equal(x.root.inert,true);
  const link=x.w.document.getElementById('settings');link.focus();const unlockNav=x.w.TDBScrollLock.acquire();x.api.show();await sleep(45);
- assert.equal(x.root.hasAttribute('data-tdb-consent-instant'),false,'settings reopening keeps the existing motion');
+ assert.equal(x.finished.length,0,'settings reopening keeps the existing motion');
  assert.equal(x.root.querySelector('.tdb-consent-motion').classList.contains('is-consent-text-open'),false);
  await sleep(80);assert.equal(x.root.querySelector('.tdb-consent-motion').classList.contains('is-consent-text-open'),true);
  assert.equal(x.bindings.filter(([id,type])=>id==='cookiescript_accept'&&type==='click').length,1);

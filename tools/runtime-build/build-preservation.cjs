@@ -4,6 +4,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const { minify } = require('terser');
+const CleanCSS = require('clean-css');
 const root = path.resolve(__dirname, '../..');
 const targets = require('./targets.cjs');
 // These compatibility entries share private source helpers, not window globals
@@ -69,11 +70,18 @@ function source(file) {
   };
   for (const [marker, files] of Object.entries(styles)) {
     if (!code.includes(marker)) continue;
-    const css = files
+    let css = files
       .map((name) => read('src/styles/' + name))
       .join('\n')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .trim();
+    // Ordinary and campaign first paint use these two interactivity styles.
+    // Keep their authored order and declarations while dropping indentation.
+    if (marker === '__TDB_SCROLL_LOCK_CSS__' || marker === '__TDB_PHONE_LANDSCAPE_CSS__') {
+      const result = new CleanCSS({ level: 0, rebase: false }).minify(css);
+      if (result.errors.length) throw Error(result.errors.join('\n'));
+      css = result.styles;
+    }
     code = code.replaceAll(marker, JSON.stringify(css));
   }
   if (file === 'src/five-senses/five-senses.js') {

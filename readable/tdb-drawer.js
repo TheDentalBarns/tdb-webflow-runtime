@@ -61,7 +61,7 @@
       const style = document.createElement('style');
       style.setAttribute('data-tdb-scroll-lock-css', '');
       style.textContent =
-        'html.tdb-scroll-locked {\n  overflow: hidden !important;\n  overscroll-behavior: none;\n}\nhtml.tdb-scroll-locked body {\n  padding-right: var(--tdb-scroll-lock-padding) !important;\n}';
+        'html.tdb-scroll-locked{overflow:hidden !important;overscroll-behavior:none}html.tdb-scroll-locked body{padding-right:var(--tdb-scroll-lock-padding) !important}';
       document.head.append(style);
     }
     previousLenis = document.body.getAttribute('data-lenis-prevent');

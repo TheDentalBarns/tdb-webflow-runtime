@@ -5,7 +5,7 @@ const { JSDOM } = require('jsdom');
 const read = path => fs.readFileSync(path, 'utf8');
 const marker = '[data-tdb-consent-join-vip]';
 
-function fixture({ campaign = true, saved, enhancer = true, native = false, reduced = false } = {}) {
+function fixture({ campaign = true, saved, native = false, reduced = false } = {}) {
   const dom = new JSDOM('<body' + (campaign ? ' data-tdb-vip-campaign' : '') + '>' +
     '<header data-tdb-vip-photo-hero><a href="#vipform">Join VIP<span>↑</span></a></header>' +
     (native ? '<div id="tdb-vip-drawer" data-tdb-vip-native="1" class="tdb-vip-drawer"><a class="tdb-vip-drawer-handle" href="#VIP">Join VIP</a><div class="tdb-vip-drawer-body"></div></div>' : '') +
@@ -34,8 +34,6 @@ function fixture({ campaign = true, saved, enhancer = true, native = false, redu
   for (const name of ['CookieScriptReject','CookieScriptAcceptAll','CookieScriptCategory-strict',
     'CookieScriptCategory-performance','CookieScriptCategory-targeting','CookieScriptCategory-functionality'])
     w.addEventListener(name, () => events.push(name));
-  const enhance=()=>w.eval(read('src/consent/vip-action.js'));
-  if(enhancer) enhance();
   w.eval(read('src/shared/consent-decision.js'));
   w.eval(read('src/consent/banner.js'));
   w.eval(read('src/consent/consent.js'));
@@ -49,11 +47,11 @@ function fixture({ campaign = true, saved, enhancer = true, native = false, redu
     }
     now=end;
   }
-  return {w,d,api,button,hero,field,locks,events,requests,scrolled,writes:()=>writes,advance,enhance,close:()=>w.close()};
+  return {w,d,api,button,hero,field,locks,events,requests,scrolled,writes:()=>writes,advance,close:()=>w.close()};
 }
 
 test('the native shell and outgoing consent overlap in the gesture even with all enhancements missing', () => {
-  const f=fixture({native:true,enhancer:false});
+  const f=fixture({native:true});
   try {
     const drawer=f.d.querySelector('#tdb-vip-drawer'), consent=f.d.querySelector('#tdb-consent-root');
     drawer.setAttribute('inert','');drawer.setAttribute('aria-hidden','true');
@@ -63,29 +61,32 @@ test('the native shell and outgoing consent overlap in the gesture even with all
     assert(consent.matches('.is-consent-active'));assert.equal(consent.inert,true);
     assert.equal(consent.getAttribute('aria-hidden'),'true');assert.equal(consent.style.zIndex,'2147482999');
     assert.equal(f.d.activeElement,drawer.firstElementChild);assert.equal(f.locks.size,1);
+    assert.equal(drawer.firstElementChild.getAttribute('aria-busy'),'true');
     assert.equal(f.api.isOpen(),false);assert.deepEqual([...f.api.currentState().categories],['strict']);
     let opens=0;
     const finish=f.api.vipIntent;
     finish(source=>{assert.equal(source,f.hero);assert(drawer.matches('.is-open:not(.is-vip-opening)'));opens++;});
     finish(()=>assert.fail('duplicate reveal'));f.advance(3000);
     assert.equal(opens,1);assert(drawer.classList.contains('is-open'));
+    assert(!drawer.firstElementChild.hasAttribute('aria-busy'));
     assert.equal(f.locks.size,0);assert.equal(consent.classList.contains('is-consent-active'),false);
     assert.equal(f.d.activeElement,drawer.firstElementChild);
   } finally {f.close();}
 });
 
-for(const action of ['click','Enter',' ','Escape','settings']) test('pending native drawer cancels on '+JSON.stringify(action)+' before its helper arrives',()=>{
-  const f=fixture({native:true,enhancer:false});
+for(const action of ['click','Enter',' ','Escape','settings','pagehide']) test('pending native drawer cancels on '+JSON.stringify(action)+' before its runtime arrives',()=>{
+  const f=fixture({native:true});
   try{
     f.button.click();const finish=f.api.vipIntent,drawer=f.d.querySelector('#tdb-vip-drawer'),handle=drawer.firstElementChild;
     const tab=new f.w.KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true});handle.dispatchEvent(tab);
     assert(tab.defaultPrevented);assert.equal(f.d.activeElement,handle);
     if(action==='click') handle.click();
     else if(action==='settings') f.api.show();
+    else if(action==='pagehide') f.w.dispatchEvent(new f.w.Event('pagehide'));
     else handle.dispatchEvent(new f.w.KeyboardEvent('keydown',{key:action,bubbles:true,cancelable:true}));
     assert(!drawer.matches('.is-open,.is-vip-opening'));assert.equal(f.api.vipIntent,undefined);
     assert(drawer.hasAttribute('inert'));
-    f.enhance();finish(()=>assert.fail('late drawer'));f.advance(3000);
+    finish(()=>assert.fail('late drawer'));f.advance(3000);
     if(action==='settings') {assert.equal(f.api.isOpen(),true);assert.equal(f.locks.size,1);assert.equal(f.d.querySelector('#tdb-consent-root').style.zIndex,'');}
     else {assert.equal(f.d.activeElement,f.hero);assert.equal(f.locks.size,0);}
     assert.equal(f.scrolled.length,0);
@@ -93,7 +94,7 @@ for(const action of ['click','Enter',' ','Escape','settings']) test('pending nat
 });
 
 test('reduced motion applies only to this handoff and a fully stalled form falls back once',()=>{
-  const f=fixture({native:true,enhancer:false,reduced:true});
+  const f=fixture({native:true,reduced:true});
   try{
     const drawer=f.d.querySelector('#tdb-vip-drawer');f.button.click();
     assert.equal(drawer.style.transitionDuration,'0s');
@@ -104,6 +105,37 @@ test('reduced motion applies only to this handoff and a fully stalled form falls
     assert.equal(f.d.activeElement,f.field);assert.deepEqual(f.scrolled,[[f.field,'center']]);
     assert.equal(f.locks.size,0);
   }finally{f.close();}
+});
+
+test('a second tap cannot focus, activate or follow the hero behind the two moving panels',async()=>{
+    const f=fixture({native:true});
+    try {
+      const handle=f.d.querySelector('.tdb-vip-drawer-handle');let activations=0;
+      f.hero.addEventListener('click',()=>activations++);
+      f.button.click();const first=f.api.vipIntent;
+      const down=new f.w.MouseEvent('pointerdown',{bubbles:true,cancelable:true});
+      f.hero.dispatchEvent(down);assert(down.defaultPrevented);
+      // Also cover user agents which focus an anchor before synthesizing click.
+      f.hero.focus();assert.equal(f.d.activeElement,handle);
+      f.hero.click();await new Promise(r=>setImmediate(r));
+      assert.equal(f.w.location.hash,'');assert.equal(activations,0);assert.equal(f.api.vipIntent,first);
+      assert.equal(f.d.activeElement,handle);assert.equal(f.writes(),1);
+      handle.click();assert.equal(f.d.activeElement,f.hero);assert.equal(f.api.vipIntent,undefined);
+    }finally{f.close();}
+});
+
+test('physical landscape preserves the offscreen campaign pose while suppressing automatic or ordinary closed chrome',()=>{
+  const dom=new JSDOM('<html class="tdb-phone-landscape"><style>#tdb-vip-drawer{display:flex}'+
+    read('src/styles/tdb-phone-landscape.css')+'</style><body><div id="tdb-vip-drawer"></div></body></html>');
+  try {
+    const d=dom.window.document,drawer=d.querySelector('#tdb-vip-drawer'),display=()=>dom.window.getComputedStyle(drawer).display;
+    assert.equal(display(),'none');
+    d.body.setAttribute('data-tdb-vip-campaign','');assert.equal(display(),'flex');
+    drawer.className='is-ready is-peeking';assert.equal(display(),'none');
+    drawer.className='is-ready is-peeking is-vip-opening is-open';assert.equal(display(),'flex');
+    d.body.removeAttribute('data-tdb-vip-campaign');assert.equal(display(),'flex');
+    drawer.className='is-ready is-closing';assert.equal(display(),'flex');
+  }finally{dom.window.close();}
 });
 
 test('one cold native action immediately rejects optional cookies and leaves one durable drawer intent', () => {
@@ -126,11 +158,11 @@ test('one cold native action immediately rejects optional cookies and leaves one
   } finally {f.close();}
 });
 
-test('even a late progress helper and delayed runtime keep the original 2.5 second deadline and never reopen after fallback', () => {
-  const f=fixture({enhancer:false});
+test('a missing shell and delayed runtime keep the original 2.5 second deadline and never reopen after fallback', () => {
+  const f=fixture();
   try {
     f.button.click(); const late=f.api.vipIntent;
-    f.advance(1300); f.enhance(); assert.equal(f.hero.getAttribute('aria-busy'),'true');
+    f.advance(1300); assert.equal(f.hero.getAttribute('aria-busy'),'true');
     f.advance(1199);assert.notEqual(f.d.activeElement,f.field);
     f.advance(1);assert.equal(f.d.activeElement,f.field);assert.deepEqual(f.scrolled,[[f.field,'center']]);
     late(()=>assert.fail('stale arrival stole the inline form'));

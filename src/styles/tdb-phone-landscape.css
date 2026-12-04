@@ -1,7 +1,9 @@
 
-/* Phone landscape chrome: preserve open panels and their close controls. */
+/* Hide automatic chrome in phone landscape. The dormant drawer is already
+ * offscreen and noninteractive. Keep that closed transform in the render tree
+ * so a requested native panel can transition from it on the first tap. */
 html.tdb-phone-landscape #tdb-elfsight-timer-shell,
-html.tdb-phone-landscape #tdb-vip-drawer:not(.is-open):not(.is-closing),
-html.tdb-phone-landscape:not(:has(.navbar10_component .w--open,.navbar10_component [data-nav-menu-open])) :is(.navbar10_component,.navbar-bg_layer) {
+html.tdb-phone-landscape #tdb-vip-drawer:not(.is-open,.is-closing):is(.is-peeking,:not([data-tdb-vip-campaign] *)),
+html.tdb-phone-landscape:not(:has(.navbar10_component :is(.w--open,[data-nav-menu-open]))) :is(.navbar10_component,.navbar-bg_layer) {
   display: none !important;
 }

@@ -20,9 +20,8 @@
     document.documentElement.classList.toggle('tdb-phone-landscape', active);
   }
   update();
-  touch.addEventListener('change', update);
-  landscape.addEventListener('change', update);
-  screen.orientation?.addEventListener('change', update);
-  window.addEventListener('orientationchange', update);
-  window.addEventListener('resize', update, { passive: true });
+  for (const source of [touch, landscape, screen.orientation])
+    source?.addEventListener('change', update);
+  for (const type of ['orientationchange', 'resize'])
+    window.addEventListener(type, update, { passive: true });
 })();

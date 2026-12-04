@@ -156,7 +156,6 @@ module.exports = {
   ],
   'dist/tdb-rendered-progress.js': ['src/shared/rendered-progress.js'],
   'dist/tdb-consent.min.js': ['src/consent/consent.js'],
-  'dist/tdb-vip-consent.js': ['src/consent/vip-action.js'],
   'dist/tdb-consent.js': [
     'src/shared/scroll-lock.js',
     'src/shared/consent-decision.js',
