@@ -6,6 +6,8 @@ The shared VIP collection template owns the first-visit button labelled **Join V
 
 The VIP template uses the Webflow component **Cookie Consent – VIP**. It uses the same privacy copy, links, category controls and stored-choice format as **Privacy / Cookie Consent**. Keep the two copies of the privacy notice in sync when changing policy text. The new native button is mirrored in `src/consent/vip-action.html`. There is no template script, injected button or new font.
 
+The VIP title, description, actions row and buttons have standalone Designer classes. Shared base classes with campaign-specific combinations cause Webflow to export those rules on other pages that use the base class. Keep the existing IDs, dialog structure and shared privacy behavior.
+
 ## Consent and first tap
 
 - The shortcut is a third action on the initial VIP notice. Accept all and Essential only retain their existing meanings. Reopening cookie preferences remains a privacy action.
@@ -18,6 +20,8 @@ The site entry requests `tdb-vip-consent.js` in parallel with the essential foun
 
 Test a fresh visit with no saved consent on a generic VIP entry and on Signature Assessment. Check the actual consent categories, optional tracker requests, editable first field, treatment options and keyboard focus. Repeat with delayed dependencies, returning visitors and reopened preferences. Compare Home and a non-VIP interior page against their previous consent markup, startup requests and transferred JavaScript.
 
-Against the previous staging pin, the two essential JavaScript files total 16,663 bytes at Brotli quality 4 (previously 16,681). With the existing post-consent runtime the total is 85 bytes smaller. After the shared drawer, content and form scripts are included it is still 17 bytes smaller. These are like-for-like compressed body sizes, excluding HTTP headers. Neither the standard notice nor a returning VIP visit requests the new campaign helper.
+Against the previous staging pin, the two essential JavaScript files total 16,663 bytes at Brotli quality 4 (previously 16,681). The combined post-consent runtime also stays smaller, including on visits that load the existing shared drawer and form. These are like-for-like compressed body sizes, excluding HTTP headers. Neither the standard notice nor a returning VIP visit requests the new campaign helper.
+
+When testing a constrained WebKit session, verify the drawer stylesheet is requested once and the first field accepts input. WebKit can fire the stylesheet load event before its computed readiness flag becomes visible. The shared CSS loader briefly waits for the loaded sheet to take effect before retrying it. Genuine failures continue through the normal retry or inline-form fallback.
 
 Stage changes against the runtime already pinned on the Webflow staging host. For this change the previous staging pin is `f213621c92f062054038850b18f69f28cd86855c`. To revert on staging, restore the standard consent component on the shared VIP template, restore that pin in the existing loader and preload references, and publish to the Webflow subdomain. Leave the custom domain untouched. Follow the TDB Home architecture and engineering standard for any later promotion.

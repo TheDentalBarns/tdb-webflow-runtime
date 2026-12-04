@@ -599,10 +599,10 @@
         "src/runtime/home-scroll-test.js",
         "src/runtime/runtime.js"
       ],
-      "sha256": "e83d020f637909068a572bb746ee0aa3ae70ec22ac935e81c1234dc5868e59d9",
-      "raw": 96218,
-      "gzip": 26193,
-      "brotli": 22544
+      "sha256": "fdd593ae1e2fae1b6dc8d0d2a70e3800b592a5c1eb600b84f3dae40ab7223646",
+      "raw": 96021,
+      "gzip": 26179,
+      "brotli": 22549
     },
     "dist/tdb-service-awards.js": {
       "sources": [
