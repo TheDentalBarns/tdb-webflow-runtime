@@ -32,10 +32,7 @@
     );
     // Independent of foundation's ready promise. The native control still works
     // immediately if the optional campaign enhancement arrives late or fails.
-    if (
-      document.body.hasAttribute('data-tdb-vip-campaign') &&
-      !window.TDBConsentDecision.read().action
-    )
+    if (document.body.hasAttribute('data-tdb-vip-campaign') && !window.TDBConsentCookie.action())
       window.TDBModules.load(window.TDBRelease.asset('tdb-vip-consent.js')).catch(() => {});
   }
   if (document.readyState === 'loading')

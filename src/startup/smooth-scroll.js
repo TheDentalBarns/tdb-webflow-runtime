@@ -84,8 +84,8 @@
   function start() {
     if (started) return;
     const consent = window.CookieScript?.instance;
-    const choice = consent?.currentState?.() || window.TDBConsentDecision.read();
-    if (!['accept', 'reject'].includes(choice.action) || consent?.isOpen?.()) return;
+    const action = consent ? consent.currentState?.().action : window.TDBConsentCookie.action();
+    if (!['accept', 'reject'].includes(action) || consent?.isOpen?.()) return;
     started = true;
     consentEvents.forEach((name) => window.removeEventListener(name, start));
     window.TDBModules.loadWithRecovery(window.TDBRelease.asset('tdb-lenis.min.js'), {

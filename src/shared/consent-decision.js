@@ -1,50 +1,32 @@
-/* The entry and native banner share the same saved-choice parser. No writes. */
+/* The early desktop scroll and campaign-asset gates need only a validated action.
+ * The native consent owner interprets category preferences when it starts. */
 (() => {
   'use strict';
-  if (window.TDBConsentDecision) return;
-  const ALL_CATEGORIES = ['performance', 'strict', 'targeting', 'functionality'];
+  if (window.TDBConsentCookie) return;
   const raw = () => document.cookie.match(/(?:^|;\s*)CookieScriptConsent=([^;]*)/)?.[1];
-  function normaliseCategories(value, action) {
-    let categories = value;
-    if (typeof categories === 'string') {
-      try {
-        categories = JSON.parse(categories);
-      } catch {
-        categories = categories.split(',');
-      }
-    }
-    const selected = new Set(
-      Array.isArray(categories) ? categories.map(String).filter(Boolean) : [],
-    );
-    if (action === 'accept' && !selected.size) return ALL_CATEGORIES.slice();
-    return [...selected.add('strict')];
-  }
   function read() {
-    const undecided = { action: undefined, categories: ['strict'] };
     let data;
     try {
       const cookie = raw();
-      if (!cookie) return undecided;
-      try {
-        data = JSON.parse(cookie);
-      } catch {
-        data = JSON.parse(decodeURIComponent(cookie));
+      if (cookie) {
+        try {
+          data = JSON.parse(cookie);
+        } catch {
+          data = JSON.parse(decodeURIComponent(cookie));
+        }
       }
     } catch {
-      // Restricted webviews can deny cookie access entirely. Start undecided,
-      // without aborting the banner or the rest of the essential foundation.
-      return undecided;
+      /* Storage is optional. Invalid or inaccessible values stay undecided. */
     }
-    if (!data || typeof data !== 'object') return undecided;
-    let action = data.action ?? data.a;
-    if (action === 'acceptall') action = 'accept';
-    if (!['accept', 'reject'].includes(action)) action = undefined;
-    const state = {
-      action,
-      categories: normaliseCategories(data.categories ?? data.c, action),
-    };
-    if (data.key) state.key = data.key;
-    return state;
+    return data || {};
   }
-  window.TDBConsentDecision = Object.freeze({ read, raw });
+  function action(record = read()) {
+    const choice = record.action ?? record.a;
+    return choice === 'acceptall'
+      ? 'accept'
+      : ['accept', 'reject'].includes(choice)
+        ? choice
+        : undefined;
+  }
+  window.TDBConsentCookie = Object.freeze({ read, raw, action });
 })();

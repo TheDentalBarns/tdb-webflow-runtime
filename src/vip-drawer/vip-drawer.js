@@ -194,6 +194,7 @@
   }
 
   function render() {
+    if (drawer.classList.contains('is-vip-opening')) return;
     syncIntroVisibility();
     drawer.classList.toggle('is-peeking', state === 1);
     drawer.classList.toggle('is-open', state === 2);

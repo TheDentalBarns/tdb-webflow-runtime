@@ -1,24 +1,17 @@
-/* Visible and accessible progress only on a first campaign decision. The
- * functional native action, deadline and existing drawer are independent of it. */
+/* The campaign enhancement marks pending controls busy and cancels abandoned
+ * intent. Foundation owns the native shell, keyboard and cancel control. */
 (() => {
   'use strict';
   if (window.TDBVIPConsent || !document.body.hasAttribute('data-tdb-vip-campaign')) return;
   let cleanup;
-  function start(join, hero) {
+  function start(join, hero, drawer = document.getElementById('tdb-vip-drawer')) {
     if (cleanup) return;
     const listeners = new AbortController();
     const options = { signal: listeners.signal, capture: true };
-    for (const control of [join, hero]) control?.setAttribute('aria-busy', 'true');
-    let cue;
-    try {
-      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      cue = hero?.lastElementChild?.animate?.(
-        { opacity: reduced ? [0.55, 0.55] : [0.4, 1] },
-        { duration: 650, iterations: Infinity, direction: 'alternate' },
-      );
-    } catch {
-      /* The native choice and form do not depend on Web Animations. */
-    }
+    const handle = drawer?.querySelector('.tdb-vip-drawer-handle');
+    const controls = [join, hero, handle];
+    for (const control of controls) control?.setAttribute('aria-busy', 'true');
+    // Foundation owns shell motion, keyboard and pending cancellation even when this file is late.
     const cancel = () => window.CookieScript?.instance?.vipIntent?.(false);
     document.addEventListener(
       'focusin',
@@ -30,8 +23,7 @@
     window.addEventListener('pagehide', cancel, options);
     cleanup = () => {
       listeners.abort();
-      cue?.cancel();
-      for (const control of [join, hero]) control?.removeAttribute('aria-busy');
+      for (const control of controls) control?.removeAttribute('aria-busy');
       cleanup = null;
     };
   }

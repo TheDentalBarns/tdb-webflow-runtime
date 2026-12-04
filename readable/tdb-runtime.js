@@ -1587,6 +1587,8 @@ function prepareVIPFocus() {
       });
     }
     function sync() {
+      // The first-visit shortcut owns the native shell until its form is ready.
+      if (drawer.classList.contains('is-vip-opening')) return;
       const open = drawer.classList.contains('is-open');
       const closing = drawer.classList.contains('is-closing');
       const peek = drawer.classList.contains('is-peeking');

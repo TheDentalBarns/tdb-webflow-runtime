@@ -5,14 +5,15 @@ const { JSDOM } = require('jsdom');
 const read = path => fs.readFileSync(path, 'utf8');
 const marker = '[data-tdb-consent-join-vip]';
 
-function fixture({ campaign = true, saved, enhancer = true } = {}) {
+function fixture({ campaign = true, saved, enhancer = true, native = false, reduced = false } = {}) {
   const dom = new JSDOM('<body' + (campaign ? ' data-tdb-vip-campaign' : '') + '>' +
     '<header data-tdb-vip-photo-hero><a href="#vipform">Join VIP<span>↑</span></a></header>' +
+    (native ? '<div id="tdb-vip-drawer" data-tdb-vip-native="1" class="tdb-vip-drawer"><a class="tdb-vip-drawer-handle" href="#VIP">Join VIP</a><div class="tdb-vip-drawer-body"></div></div>' : '') +
     read('src/consent/banner.html') +
     '<section id="VIP-inline"><input autocomplete="given-name" name="Name"></section></body>',
     { url: 'https://dentalbarns.webflow.io/vip/test', runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window, d = w.document;
-  const timers = new Map(), events = [], requests = [], scrolled = [];
+  const timers = new Map(), events = [], requests = [], scrolled = [], locks = new Set();
   let seq = 0, now = 0, writes = 0, cookie = saved ? 'CookieScriptConsent=' + encodeURIComponent(JSON.stringify(saved)) : '';
   Object.defineProperty(d, 'readyState', {value:'complete'});
   Object.defineProperty(d, 'currentScript', {value:{ src: 'https://cdn.example/dist/tdb-foundation.js' }});
@@ -24,11 +25,11 @@ function fixture({ campaign = true, saved, enhancer = true } = {}) {
   w.setTimeout = (fn,delay=0) => { timers.set(++seq, {fn,at:now+delay}); return seq; };
   w.clearTimeout = id => timers.delete(id);
   w.requestAnimationFrame = fn => w.setTimeout(fn,16); w.cancelAnimationFrame = w.clearTimeout;
-  w.matchMedia = () => ({matches:false});
+  w.matchMedia = q => ({matches:reduced && q.includes('reduce')});
   w.HTMLElement.prototype.scrollIntoView = function (options) {scrolled.push([this,options.block]);};
   w.Element.prototype.getAnimations = () => [];
   w.Element.prototype.animate = () => ({cancel(){}});
-  w.TDBScrollLock = {acquire:() => () => {}};
+  w.TDBScrollLock = {acquire:() => { const owner = {}; locks.add(owner); return () => locks.delete(owner); }};
   w.TDBModules = { load:async url => { requests.push(new URL(url).pathname.split('/').pop()); } };
   for (const name of ['CookieScriptReject','CookieScriptAcceptAll','CookieScriptCategory-strict',
     'CookieScriptCategory-performance','CookieScriptCategory-targeting','CookieScriptCategory-functionality'])
@@ -36,7 +37,7 @@ function fixture({ campaign = true, saved, enhancer = true } = {}) {
   const enhance=()=>w.eval(read('src/consent/vip-action.js'));
   if(enhancer) enhance();
   w.eval(read('src/shared/consent-decision.js'));
-  w.eval(read('src/consent/banner.js').replace('__TDB_CONSENT_INSTANT_CSS__', "''"));
+  w.eval(read('src/consent/banner.js'));
   w.eval(read('src/consent/consent.js'));
   const api=w.CookieScript.instance;
   function advance(ms) {
@@ -48,8 +49,62 @@ function fixture({ campaign = true, saved, enhancer = true } = {}) {
     }
     now=end;
   }
-  return {w,d,api,button,hero,field,events,requests,scrolled,writes:()=>writes,advance,enhance,close:()=>w.close()};
+  return {w,d,api,button,hero,field,locks,events,requests,scrolled,writes:()=>writes,advance,enhance,close:()=>w.close()};
 }
+
+test('the native shell and outgoing consent overlap in the gesture even with all enhancements missing', () => {
+  const f=fixture({native:true,enhancer:false});
+  try {
+    const drawer=f.d.querySelector('#tdb-vip-drawer'), consent=f.d.querySelector('#tdb-consent-root');
+    drawer.setAttribute('inert','');drawer.setAttribute('aria-hidden','true');
+    f.button.click();
+    assert(drawer.matches('.is-ready.is-open.is-vip-opening'));
+    assert(!drawer.hasAttribute('inert'));assert(!drawer.hasAttribute('aria-hidden'));
+    assert(consent.matches('.is-consent-active'));assert.equal(consent.inert,true);
+    assert.equal(consent.getAttribute('aria-hidden'),'true');assert.equal(consent.style.zIndex,'2147482999');
+    assert.equal(f.d.activeElement,drawer.firstElementChild);assert.equal(f.locks.size,1);
+    assert.equal(f.api.isOpen(),false);assert.deepEqual([...f.api.currentState().categories],['strict']);
+    let opens=0;
+    const finish=f.api.vipIntent;
+    finish(source=>{assert.equal(source,f.hero);assert(drawer.matches('.is-open:not(.is-vip-opening)'));opens++;});
+    finish(()=>assert.fail('duplicate reveal'));f.advance(3000);
+    assert.equal(opens,1);assert(drawer.classList.contains('is-open'));
+    assert.equal(f.locks.size,0);assert.equal(consent.classList.contains('is-consent-active'),false);
+    assert.equal(f.d.activeElement,drawer.firstElementChild);
+  } finally {f.close();}
+});
+
+for(const action of ['click','Enter',' ','Escape','settings']) test('pending native drawer cancels on '+JSON.stringify(action)+' before its helper arrives',()=>{
+  const f=fixture({native:true,enhancer:false});
+  try{
+    f.button.click();const finish=f.api.vipIntent,drawer=f.d.querySelector('#tdb-vip-drawer'),handle=drawer.firstElementChild;
+    const tab=new f.w.KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true});handle.dispatchEvent(tab);
+    assert(tab.defaultPrevented);assert.equal(f.d.activeElement,handle);
+    if(action==='click') handle.click();
+    else if(action==='settings') f.api.show();
+    else handle.dispatchEvent(new f.w.KeyboardEvent('keydown',{key:action,bubbles:true,cancelable:true}));
+    assert(!drawer.matches('.is-open,.is-vip-opening'));assert.equal(f.api.vipIntent,undefined);
+    assert(drawer.hasAttribute('inert'));
+    f.enhance();finish(()=>assert.fail('late drawer'));f.advance(3000);
+    if(action==='settings') {assert.equal(f.api.isOpen(),true);assert.equal(f.locks.size,1);assert.equal(f.d.querySelector('#tdb-consent-root').style.zIndex,'');}
+    else {assert.equal(f.d.activeElement,f.hero);assert.equal(f.locks.size,0);}
+    assert.equal(f.scrolled.length,0);
+  }finally{f.close();}
+});
+
+test('reduced motion applies only to this handoff and a fully stalled form falls back once',()=>{
+  const f=fixture({native:true,enhancer:false,reduced:true});
+  try{
+    const drawer=f.d.querySelector('#tdb-vip-drawer');f.button.click();
+    assert.equal(drawer.style.transitionDuration,'0s');
+    assert.equal(f.d.querySelector('#tdb-consent-root').classList.contains('is-consent-active'),false);
+    const late=f.api.vipIntent;f.advance(2500);late(()=>assert.fail('late open'));
+    assert.equal(drawer.style.transitionDuration,'');
+    assert(drawer.hasAttribute('inert'));
+    assert.equal(f.d.activeElement,f.field);assert.deepEqual(f.scrolled,[[f.field,'center']]);
+    assert.equal(f.locks.size,0);
+  }finally{f.close();}
+});
 
 test('one cold native action immediately rejects optional cookies and leaves one durable drawer intent', () => {
   const f=fixture();

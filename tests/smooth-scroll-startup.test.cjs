@@ -147,7 +147,7 @@ for (const action of ['accept', 'reject']) {
         f.setChoice({ action });
         f.w.CookieScript = {
           instance: {
-            currentState: f.w.TDBConsentDecision.read,
+            currentState: f.w.TDBConsentCookie.read,
             isOpen: () => open,
           },
         };
@@ -190,7 +190,7 @@ for (const choice of [{ action: 'acceptall' }, { a: 'accept', c: 'performance,ta
       try {
         await tick();
         assert.equal(f.loads.length, 1);
-        assert.equal(f.w.TDBConsentDecision.read().action, 'accept');
+        assert.equal(f.w.TDBConsentCookie.action(), 'accept');
       } finally {
         f.close();
       }

@@ -7,8 +7,7 @@ const markup = fs.readFileSync('src/consent/banner.html', 'utf8');
 const sources = {
   source: ['src/shared/consent-decision.js', 'src/consent/banner.js', 'src/consent/consent.js']
     .map((path) => fs.readFileSync(path, 'utf8'))
-    .join('\n')
-    .replace('__TDB_CONSENT_INSTANT_CSS__', "''"),
+    .join('\n'),
   foundation: fs.readFileSync('dist/tdb-foundation.js', 'utf8'),
   compatibility: fs.readFileSync('dist/tdb-consent.js', 'utf8'),
 };

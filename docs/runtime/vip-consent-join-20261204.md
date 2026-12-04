@@ -8,20 +8,25 @@ The VIP template uses the Webflow component **Cookie Consent – VIP**. It uses 
 
 The VIP title, description, actions row and buttons have standalone Designer classes. Shared base classes with campaign-specific combinations cause Webflow to export those rules on other pages that use the base class. Keep the existing IDs, dialog structure and shared privacy behavior.
 
+At Webflow's small breakpoint (up to 767 CSS pixels), allow 6rem between the bottom of the Join VIP button and the bottom of the sheet. The native scroll area already supplies 2rem. The standalone VIP button supplies the remaining 4rem and allows for a larger device safe area. The existing scroll area keeps every choice reachable on a short screen. Wider popups retain their original spacing.
+
 ## Consent and first tap
 
 - The shortcut is a third action on the initial VIP notice. Accept all and Essential only retain their existing meanings. Reopening cookie preferences remains a privacy action.
 - Joining records the same strictly necessary choice as Essential only. It does not submit the VIP form, check its separate contact permission, or grant analytics or advertising consent.
-- The existing VIP drawer and CMS form own the experience. The shortcut should provide feedback on the first tap without waiting for the appointment announcement. If the drawer cannot be made usable promptly, use the native inline form and leave focus there. A late network response must not reopen the drawer over someone already typing.
+- The tap starts the existing VIP drawer's upward movement immediately. The cookie sheet slides down behind it. The departing sheet no longer receives taps or focus, and the scroll lock passes to the drawer. With reduced motion enabled the surfaces switch directly.
+- The drawer can start moving before the form, drawer controller or appointment announcement has loaded. The ordinary drawer controller takes over the open shell when the form is ready. The template's CMS values and the separate permission to contact the visitor still belong to the form.
 
-The site entry requests `tdb-vip-consent.js` in parallel with the essential foundation only when the marked VIP page contains the native button and the visitor has no saved choice. The helper manages the pending visual state. A tap is recorded by the consent owner even if the helper fails. If the drawer misses its 2.5-second deadline, focus moves to the first field in the inline form. The existing hero Join VIP link is the return target when the drawer closes.
+The site entry requests `tdb-vip-consent.js` in parallel with the essential foundation only on the marked VIP template when the visitor has no saved choice. The template supplies the native button. If the drawer misses its 2.5-second deadline, focus moves to the first field in the existing inline form. A late response must leave someone typing there undisturbed. The existing hero Join VIP link is the return target when the visitor closes the drawer.
 
 ## Verification and rollback
 
 Test a fresh visit with no saved consent on a generic VIP entry and on Signature Assessment. Check the actual consent categories, optional tracker requests, editable first field, treatment options and keyboard focus. Repeat with delayed dependencies, returning visitors and reopened preferences. Compare Home and a non-VIP interior page against their previous consent markup, startup requests and transferred JavaScript.
 
-Against the previous staging pin, the two essential JavaScript files total 16,663 bytes at Brotli quality 4 (previously 16,681). The combined post-consent runtime also stays smaller, including on visits that load the existing shared drawer and form. These are like-for-like compressed body sizes, excluding HTTP headers. Neither the standard notice nor a returning VIP visit requests the new campaign helper.
+Also check the handoff on a short phone viewport. Scroll to the last action, tap it and sample the real cookie and drawer positions during the transition. The drawer must be above the outgoing sheet. Repeat with reduced motion, with the runtime held back, and with a close during loading. No real form submission is needed.
+
+On a fresh Home or Contact visit, the only initial TDB JavaScript requests are `tdb-start.min.js` and `tdb-foundation.js`. Compare their combined encoded response bodies against the previous staging release when changing the shared consent owner. Neither the standard notice nor a returning VIP visit requests the campaign helper.
 
 When testing a constrained WebKit session, verify the drawer stylesheet is requested once and the first field accepts input. WebKit can fire the stylesheet load event before its computed readiness flag becomes visible. The shared CSS loader briefly waits for the loaded sheet to take effect before retrying it. Genuine failures continue through the normal retry or inline-form fallback.
 
-Stage changes against the runtime already pinned on the Webflow staging host. For this change the previous staging pin is `f213621c92f062054038850b18f69f28cd86855c`. To revert on staging, restore the standard consent component on the shared VIP template, restore that pin in the existing loader and preload references, and publish to the Webflow subdomain. Leave the custom domain untouched. Follow the TDB Home architecture and engineering standard for any later promotion.
+The staging pin immediately before this motion change was `e1b817d7c2c624e5a69421f80733a3d57391acd3`. To undo only the handoff and spacing change, restore that pin in the existing loader and preload references, clear the small-breakpoint bottom margin on `tdb-vip-consent-join`, and publish to the Webflow subdomain. To remove the whole shortcut, restore the standard consent component on the shared VIP template and the earlier pin `f213621c92f062054038850b18f69f28cd86855c`. Leave the custom domain untouched. Follow the TDB Home architecture and engineering standard for any later promotion.
