@@ -18,6 +18,34 @@
     });
   }
 
+  // Reuse the published Webflow controls before the campaign drawer is mounted.
+  // Field names, form registration and the unique drawer IDs stay intact.
+  function campaignContent(fragment) {
+    if (!/^\/vip\/[^/]+\/?$/i.test(location.pathname)) return;
+    const source = document.getElementById('vip-inline-form')?.closest('.vip-form_wrapper');
+    if (!source) throw new Error('Native VIP campaign form missing');
+    for (const selector of ['[data-tdb-vip-intro]', 'select', 'input[type="submit"]']) {
+      const original = source.querySelector(selector);
+      const slot = fragment.querySelector(selector);
+      if (!original || !slot) throw new Error('Native VIP form control missing');
+      const node = original.cloneNode(true);
+      node.classList.add(...slot.classList);
+      if (slot.id) node.id = slot.id;
+      if (node.matches('select')) {
+        const selected = [...node.options].findIndex((option) => option.defaultSelected);
+        node.selectedIndex = selected >= 0 ? selected : 0;
+      } else if (node.matches('input')) {
+        node.disabled = false;
+        node.classList.remove('w-form-loading');
+        // Webflow retains its original button label while an enquiry is pending.
+        const pending = window.jQuery?.data(original.form, '.w-form');
+        if (pending?.label != null && original.value === original.dataset.wait)
+          node.value = pending.label;
+      }
+      slot.replaceWith(node);
+    }
+  }
+
   async function prepare(drawer) {
     const body = drawer.querySelector('.tdb-vip-drawer-body');
     if (!body) throw new Error('VIP content mount missing');
@@ -25,6 +53,7 @@
     if (!form) {
       const template = document.createElement('template');
       template.innerHTML = markup;
+      campaignContent(template.content);
       body.append(template.content);
       body.setAttribute('data-tdb-vip-content', '');
       form = body.querySelector('#vip-drawer-form');

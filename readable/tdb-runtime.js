@@ -2624,15 +2624,16 @@ function prepareFormsLoader() {
   );
   function start() {
     // Keep the native pricing button and its existing VIP drawer destination.
-    document.querySelectorAll('[schema-price="title"]').forEach((title) => {
-      if (title.textContent.trim() !== 'Precision Implants') return;
-      const button = title
-        .closest('.w-dyn-item')
-        ?.querySelector('.pricing_btm-accordion [data-wf--button---primary--variant]');
-      if (!button) return;
-      const label = button.firstElementChild;
-      if (label) label.textContent = 'Join the Implant Waiting List';
-    });
+    if (!/^\/vip\/[^/]+\/?$/i.test(location.pathname))
+      document.querySelectorAll('[schema-price="title"]').forEach((title) => {
+        if (title.textContent.trim() !== 'Precision Implants') return;
+        const button = title
+          .closest('.w-dyn-item')
+          ?.querySelector('.pricing_btm-accordion [data-wf--button---primary--variant]');
+        if (!button) return;
+        const label = button.firstElementChild;
+        if (label) label.textContent = 'Join the Implant Waiting List';
+      });
     if (loaded) return;
     discover();
     discoveryObserver = new MutationObserver((records) =>

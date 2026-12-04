@@ -50,10 +50,22 @@ test('calculator action deliberately updates both forms without later refresh ov
  const x=setup();try{x.load();x.w.TDBVIPInterest.fromCalculator('Smile Design');x.w.TDBVIPForm.refresh();assert.equal(x.select.value,'Smile Design');}finally{x.w.close();}
 });
 
-for(const route of ['/treatments/dental-implants','/pricing/precision-implants','/vip/become-a-patient?interest=Implants'])test('implant enquiry context and copy: '+route,()=>{
+for(const route of ['/treatments/dental-implants','/pricing/precision-implants'])test('implant enquiry context and copy: '+route,()=>{
  const html=markup().replace('<p data-tdb-vip-intro>','<div class="vip-form_top"><div class="text-style-tagline">Join VIP</div></div><p data-tdb-vip-intro>').replace('<button type="submit" name="action" value="enquire">Send</button>','<input type="submit" value="Request an Appointment">');
  const x=setup(route,html);
  try{x.load();assert.equal(x.select.value,'Implants');assert.equal([...x.select.options].filter(o=>o.value==='Implants').length,1);assert.match(x.w.document.querySelector('[data-tdb-vip-intro]').textContent,/January 2027/);assert.equal(x.form.querySelector('[type="submit"]').value,'Join the Implant Waiting List');assert.equal(new x.w.FormData(x.form).get('Treatment-Of-Interest'),'Implants');x.w.TDBVIPForm.refresh();assert.equal([...x.select.options].filter(o=>o.value==='Implants').length,1);x.select.value='Invisalign';x.select.dispatchEvent(new x.w.Event('change',{bubbles:true}));assert.equal(x.form.querySelector('[type="submit"]').value,route.startsWith('/vip/')?'Reserve my place':'Request an Appointment');assert(!x.w.document.querySelector('[data-tdb-vip-intro]').textContent.includes('January 2027'));}finally{x.w.close();}
+});
+
+for (const slug of ['become-a-patient','a-future-campaign','signature-assessment'])
+test('VIP CMS copy and option labels survive interest, focus, reset and refresh on '+slug, async()=>{
+ const options=slug==='signature-assessment'?'<option value="Signature Assessment">Assessment as authored</option>':'<option value="">Pick an interest</option><option value="Implants">Implants as authored</option><option value="Smile Design">Smile as authored</option>';
+ const x=setup('/vip/'+slug+'?interest=Implants','<div class="vip-form_wrapper w-form"><div class="vip-form_top"><div class="text-style-tagline">CMS heading</div></div><p data-tdb-vip-intro>CMS paragraph</p><form data-tdb-vip-form><select name="Treatment-Of-Interest">'+options+'</select><input type="submit" value="CMS submit"></form></div><aside id="tdb-vip-drawer"><a class="tdb-vip-drawer-handle"><span class="tdb-vip-drawer-label">CMS handle</span></a></aside>');
+ try{
+   const d=x.w.document,check=()=>{assert.equal(d.querySelector('.text-style-tagline').textContent,'CMS heading');assert.equal(d.querySelector('[data-tdb-vip-intro]').textContent,'CMS paragraph');assert.equal(d.querySelector('[type=submit]').value,'CMS submit');assert.equal(d.querySelector('.tdb-vip-drawer-label').textContent,'CMS handle');assert.equal(d.querySelector('select').innerHTML,options);};
+   x.load();check();assert.equal(x.select.value,slug==='signature-assessment'?'Signature Assessment':'Implants');
+   for(const value of [...x.select.options].map(o=>o.value)){x.select.value=value;x.select.dispatchEvent(new x.w.Event('change',{bubbles:true}));x.select.focus();check();}
+   x.w.TDBVIPInterest.fromCalculator('Smile Design');x.w.TDBVIPForm.refresh();x.form.reset();await flush();check();
+ }finally{x.w.close();}
 });
 
 test('Implants is available on unrelated forms without replacing an existing selection',()=>{

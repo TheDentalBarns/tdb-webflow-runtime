@@ -210,7 +210,8 @@
       mode = signatureState ? 'signature' : remaining ? 'countdown' : 'rest';
       attribute(button, 'data-mode', mode);
       attribute(button, 'data-rotation', singleMessage ? 'static' : manual ? 'manual' : 'auto');
-      const signatureHeading = (preview ? 'Preview · ' : '') + config.signature;
+      const signatureHeading =
+        (preview ? 'Preview · ' : '') + (campaign?.signatureHeading?.trim() || config.signature);
       const smileHeading =
         (preview ? 'Preview · ' : '') + (remaining ? config.title : config.bookedTitle);
       panels.forEach((panel) => {
