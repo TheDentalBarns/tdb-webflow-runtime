@@ -289,6 +289,20 @@ test('consent replay preserves the chosen departure and road preference',async()
  f.permission(true);await tick();await tick();
  assert.equal(f.calls.length,1);assert.equal(f.calls[0].routeModifiers.avoidHighways,true);assert.equal(f.calls[0].departureTime.toISOString(),'2027-07-15T09:00:00.000Z');f.close();
 });
+test('arrival and surroundings do not reselect the active satellite basemap',async()=>{
+ const f=fixture({options:true});
+ try {
+  await tick();const map=f.maps[0],changes=[],setType=map.setMapTypeId.bind(map);
+  map.setMapTypeId=type=>{changes.push(type);setType(type)};
+  const button=f.root.querySelector('[data-tdb-journey-arrive]');
+  button.click();await tick();await tick();assert.equal(button.getAttribute('aria-pressed'),'true');
+  button.click();await tick();await tick();assert.equal(button.getAttribute('aria-pressed'),'false');
+  assert.equal(map.getMapTypeId(),'satellite');assert.deepEqual(changes,[]);assert.equal(f.maps.length,1);
+  await f.w.TDBJourney.submit(f.root,'Tamworth');assert.deepEqual(changes,['roadmap']);
+  button.click();await tick();await tick();button.click();await tick();await tick();
+  assert.deepEqual(changes,['roadmap','satellite','roadmap']);assert.equal(f.calls.length,1);
+ } finally {f.close()}
+});
 test('arrival reuses one map, restores the existing route without another API call and tears down overlays',async()=>{
  const f=fixture({options:true});await f.w.TDBJourney.submit(f.root,'Tamworth');
  const button=f.root.querySelector('[data-tdb-journey-arrive]');assert.equal(button.disabled,false);

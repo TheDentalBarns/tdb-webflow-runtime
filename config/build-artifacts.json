@@ -266,10 +266,10 @@
       "sources": [
         "src/journey/journey.js"
       ],
-      "sha256": "00eb671a9c8119a0a20ffc2d452081f6eab2aaeedeca24c6fad00a6b6729e195",
-      "raw": 27210,
-      "gzip": 9950,
-      "brotli": 8765
+      "sha256": "20e261a123c25fb748e3576659ad515ab1ab5ef30d0312d6443fd09a009f8c58",
+      "raw": 27255,
+      "gzip": 9982,
+      "brotli": 8806
     },
     "dist/tdb-legacy-review-drawer.js": {
       "sources": [

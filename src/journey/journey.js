@@ -576,6 +576,9 @@
       });
     return owner.loading;
   }
+  function setMapType(instance, type) {
+    if (instance.getMapTypeId() !== type) instance.setMapTypeId(type);
+  }
   async function presentRoute(
     owner,
     instance,
@@ -587,7 +590,7 @@
   ) {
     const motion = window.TDBMotion;
     const direct = () => {
-      instance.setMapTypeId(type);
+      setMapType(instance, type);
       instance.fitBounds(bounds, padding);
     };
     owner.info?.close();
@@ -712,12 +715,12 @@
         animation.play();
         frame = requestAnimationFrame(step);
       });
-      if (settled()) return;
+      if (settled() || instance.getMapTypeId() === type) return;
       fade.to(owner.canvas, 0.7, motion.defaults.fadeOut);
       await wait(motion.defaults.fadeOut);
       if (settled()) return;
       // Only the map style changes here: centre and zoom are already final.
-      await wait(motion.defaults.base * 2, () => instance.setMapTypeId(type));
+      await wait(motion.defaults.base * 2, () => setMapType(instance, type));
       if (settled()) return;
       fade.to(owner.canvas, 1, motion.defaults.fadeIn);
       await wait(motion.defaults.fadeIn);
@@ -918,7 +921,7 @@
       return;
     }
     if (wasArrival) {
-      owner.map.setMapTypeId('satellite');
+      setMapType(owner.map, 'satellite');
       owner.map.moveCamera?.({ center: destination, zoom: 17, tilt: 0, heading: 0 });
       return;
     }
