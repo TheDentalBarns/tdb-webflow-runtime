@@ -6,13 +6,13 @@ const path = require('node:path');
 const code = fs.readFileSync(path.join(__dirname, '../src/vip-drawer/campaign-join.js'), 'utf8');
 const settle = () => new Promise(resolve => setImmediate(resolve));
 function setup({ native = true, action = 'reject', pending = true, open = false, fail, cancel, ui = true } = {}) {
-  const steps = [], drawer = {}, origin = {}, emit = [];
+  const steps = [], body = {}, drawer = {querySelector:()=>body}, origin = {}, emit = [];
   const consent = { currentState: () => ({ action }), isOpen: () => open };
   if (pending) consent.vipIntent = fn => { steps.push('finish'); delete consent.vipIntent; fn(origin); };
   const win = {
     CookieScript: { instance: consent }, TDBRelease: { asset: s => s },
     TDBModules: { load: async s => {steps.push(s); if(s === fail) throw Error('network'); } },
-    TDBVIPContent: { mount: async el => {assert.equal(el,drawer); steps.push('registered'); if(cancel) delete consent.vipIntent; } },
+    TDBVIPContent: { mount: async el => {assert.equal(el,drawer);assert.equal(body.inert,true);steps.push('registered'); if(cancel) delete consent.vipIntent; } },
     TDBVIPDrawer: { open: () => steps.push('open') },
     dispatchEvent: e => emit.push(e)
   };
@@ -23,7 +23,7 @@ function setup({ native = true, action = 'reject', pending = true, open = false,
 }
 test('the campaign gesture uses the real form registration and focus layer before opening once',async()=>{
   const {steps,emit,origin}=setup(); await settle();
-  assert.deepEqual(steps.slice(-4),['registered','focus','finish','open']);
+  assert.deepEqual(steps.slice(-4),['focus','registered','finish','open']);
   assert.equal(emit[0].type,'tdb:vip-open-intent');assert.equal(emit[0].detail.source,origin);
   assert.equal(steps.filter(s=>s.endsWith('.js')||s.endsWith('.css')).length,5);
 });

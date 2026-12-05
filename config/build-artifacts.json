@@ -803,10 +803,10 @@
         "src/vip-drawer/focus-loader.js",
         "src/vip-drawer/campaign-join.js"
       ],
-      "sha256": "f7616400cbca29d8a727602d0c89a9e8df53e54778d6b1ee8c16627a2819fd75",
-      "raw": 5278,
-      "gzip": 2177,
-      "brotli": 1908
+      "sha256": "0e4d929d1194c85e128488c3333a99b4396f8fe488fdd6032d381940c1d1a08a",
+      "raw": 5323,
+      "gzip": 2192,
+      "brotli": 1917
     }
   }
 }

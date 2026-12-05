@@ -37,15 +37,17 @@
       if (!current() || !cssReady('--tdb-ui-ready')) return;
       // Its native preload is already in flight. Execute only after the real shell styles
       // are ready so the regular loader can safely adopt the controller in either order.
-      await Promise.all([
-        load('tdb-vip-drawer.js', {
-          attribute: 'data-tdb-vip-drawer-js',
-          ready: () => Boolean(window.TDBVIPDrawer?.open),
-        }),
-        window.TDBVIPContent.mount(drawer),
-      ]);
+      await load('tdb-vip-drawer.js', {
+        attribute: 'data-tdb-vip-drawer-js',
+        ready: () => Boolean(window.TDBVIPDrawer?.open),
+      });
       if (!current()) return;
       prepareVIPFocus();
+      // The native focus owner releases this when the registered drawer becomes a modal.
+      // A field must never accept the next tap while its focus would still be redirected.
+      drawer.querySelector('.tdb-vip-drawer-body').inert = true;
+      await window.TDBVIPContent.mount(drawer);
+      if (!current()) return;
       finish((source) => {
         window.dispatchEvent(new CustomEvent('tdb:vip-open-intent', { detail: { source } }));
         window.TDBVIPDrawer.open();
