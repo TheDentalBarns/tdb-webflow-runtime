@@ -71,7 +71,7 @@ test('only the first VIP join gesture starts the pinned form and drawer requests
       if (action === 'join') {
         f.button.click();
         assert.deepEqual(touched, hints.map(n => n.dataset.file));
-        assert.ok(hints.every(n => n.href === 'https://cdn.example/dist/' + n.dataset.file));
+        assert.ok(hints.every(n => n.rel === 'preload' && n.href === 'https://cdn.example/dist/' + n.dataset.file));
         assert.equal(f.d.querySelectorAll('script[src*="tdb-vip"]').length, 0);
         f.api.vipIntent(false);
         assert.ok(hints.every(n => !n.isConnected));

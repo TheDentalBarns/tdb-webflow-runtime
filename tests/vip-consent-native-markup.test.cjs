@@ -26,7 +26,7 @@ test('the VIP notice adds one native button and preserves the standard privacy c
       ['tdb-vip-form.js', 'script'], ['tdb-vip-drawer.js', 'script'], ['tdb-vip-content.js', 'script'],
       ['tdb-vip-content.css', 'style'], ['tdb-vip-chrome.css', 'style'],
     ]);
-    assert.ok(hints.every(n => n.rel === 'preload' && !n.hasAttribute('href') && !n.hasAttribute('crossorigin')));
+    assert.ok(hints.every(n => !n.hasAttribute('rel') && !n.hasAttribute('href') && !n.hasAttribute('crossorigin')));
     const label = action.cloneNode(true);
     label.querySelectorAll('[aria-hidden="true"]').forEach(n => n.remove());
     assert.equal(label.textContent.trim(), 'Join VIP without optional cookies');

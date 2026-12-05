@@ -145,8 +145,9 @@
     ALL_CATEGORIES = ['performance', 'strict', 'targeting', 'functionality'],
     STRICT_ONLY = ['strict'],
     ROOT_ID = 'tdb-consent-root',
-    TEXT_OPEN_DELAY_MS = window.TDBMotionProfile?.time(70) ?? 70,
-    TEXT_CLOSE_MS = window.TDBMotionProfile?.time(420) ?? 420,
+    motionTime = (ms) => window.TDBMotionProfile?.time(ms) ?? ms,
+    TEXT_OPEN_DELAY_MS = motionTime(70),
+    TEXT_CLOSE_MS = motionTime(420),
     CLOSE_TOTAL_MS = TEXT_CLOSE_MS + 50;
   let open = false,
     closing = false,
@@ -324,9 +325,7 @@
         const control = drawer?.firstElementChild || hero;
         const reduced = drawer && reducedMotion();
         const hints =
-          drawer && window.TDBRelease && !window.TDBRuntime
-            ? join.querySelectorAll('link[data-file]')
-            : [];
+          drawer && window.TDBRelease && !window.TDBRuntime ? join.querySelectorAll('link') : [];
         // Transfer the existing lease while the empty shell is moving.
         const release = releaseLock;
         releaseLock = null;
@@ -366,8 +365,11 @@
         choose(false, true);
         // The committed choice has released runtime. Start the cold drawer's own
         // transfers in this gesture too. Its established loaders still own execution.
-        for (const hint of hints) hint.href = window.TDBRelease.asset(hint.dataset.file);
-        focus(drawer?.firstElementChild);
+        for (const hint of hints) {
+          hint.href = window.TDBRelease.asset(hint.dataset.file);
+          hint.rel = 'preload';
+        }
+        focus(control);
         window.TDBRuntime?.joinVIP?.();
       });
     }
