@@ -1,3 +1,4 @@
+const { bindVIPAssets } = require('../tools/runtime-build/vip-assets.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -43,7 +44,7 @@ function setup(lazy = true, width = 1440) {
     if(file.endsWith('.js'))w.eval(read('dist/'+file));
   }};
   w.TDBFormsLoader={wasEdited:()=>false,load:async()=>{if(!w.TDBForms)w.eval(read('dist/tdb-vip-form.js'));d.dispatchEvent(new w.Event('DOMContentLoaded'));}};
-  w.eval(`const TDBRuntimeModuleRoot=new URL('${root}');\n`+read('src/vip-drawer/loader.js'));
+  w.eval(`const TDBRuntimeModuleRoot=new URL('${root}');\n`+bindVIPAssets(read('src/vip-drawer/loader.js')));
   w.prepareVIPDrawerLoader();
   return {w,d,drawer,requests,gates,native,readyCalls:()=>readyCalls,close:()=>w.close()};
 }

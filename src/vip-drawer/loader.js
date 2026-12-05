@@ -32,7 +32,7 @@ function prepareVIPDrawerLoader() {
   const drawer = document.getElementById('tdb-vip-drawer');
   if (!drawer) return;
 
-  const jsUrl = window.TDBModules.resolve(new URL('tdb-vip-drawer.js', TDBRuntimeModuleRoot));
+  const jsUrl = window.TDBModules.resolve(new URL(__TDB_VIP_ASSET_DRAWER__, TDBRuntimeModuleRoot));
   let loadingPromise = null;
   let contentPromise = null;
   let announcementFlight = null;
@@ -129,10 +129,10 @@ function prepareVIPDrawerLoader() {
       .then(() => {
         checkPermission();
         return Promise.all([
-          window.TDBModules.load(new URL('tdb-vip-content.js', TDBRuntimeModuleRoot), {
+          window.TDBModules.load(new URL(__TDB_VIP_ASSET_CONTENT_SCRIPT__, TDBRuntimeModuleRoot), {
             ready: () => !!window.TDBVIPContent,
           }),
-          window.TDBModules.load(new URL('tdb-vip-content.css', TDBRuntimeModuleRoot), {
+          window.TDBModules.load(new URL(__TDB_VIP_ASSET_CONTENT_STYLE__, TDBRuntimeModuleRoot), {
             type: 'style',
           }),
           window.TDBFormsLoader.load(),

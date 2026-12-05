@@ -111,7 +111,7 @@ function tdbEnsureAnnouncementUI() {
 function tdbEnsureVIPChrome() {
   return tdbEnsureFeatureCSS(
     'data-tdb-vip-chrome-css',
-    'tdb-vip-chrome.css',
+    __TDB_VIP_ASSET_CHROME__,
     '--tdb-vip-chrome-ready',
     'VIP chrome',
   );

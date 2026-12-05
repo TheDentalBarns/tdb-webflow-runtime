@@ -30,6 +30,7 @@ const sizes = (text) => ({
 });
 function source(file) {
   let code = read(file);
+  if (code.includes('__TDB_VIP_ASSET_')) code = require('./vip-assets.cjs').bindVIPAssets(code);
   if (file === 'src/shared/motion-profile.js')
     code = code.replace(
       '__TDB_MOTION_PROFILE__',

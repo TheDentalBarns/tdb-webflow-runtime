@@ -1,7 +1,8 @@
+const { bindVIPAssets } = require('../tools/runtime-build/vip-assets.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const {JSDOM}=require('jsdom');
 const bundle=fs.readFileSync('dist/tdb-vip-form.js','utf8');
-const loader=fs.readFileSync('src/forms/loader.js','utf8');
+const loader=bindVIPAssets(fs.readFileSync('src/forms/loader.js','utf8'));
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 const markup=(options='')=>`<div class="vip-form_wrapper w-form"><p data-tdb-vip-intro></p><form id="email-form" ms-code-submit-form><input name="phone" value="07123456789" required><select name="Treatment-Of-Interest" required><option value="">Choose</option>${options||'<option>Signature Assessment</option><option>Invisalign</option><option>Smile Design</option>'}</select><button type="submit" name="action" value="enquire">Send</button></form><div class="w-form-done" style="display:none">Done</div></div>`;
 function setup(path='/treatments/invisalign',html=markup()){

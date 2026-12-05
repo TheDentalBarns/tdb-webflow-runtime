@@ -13,7 +13,7 @@ function prepareFormsLoader() {
     discoveryObserver,
     drawerObserver;
   let calculatorInterest = null;
-  const src = new URL('tdb-vip-form.js', TDBRuntimeModuleRoot).href;
+  const src = new URL(__TDB_VIP_ASSET_FORM__, TDBRuntimeModuleRoot).href;
 
   function cleanup() {
     proximityObserver?.disconnect();

@@ -51,7 +51,7 @@ function fixture({ campaign = true, saved, native = false, reduced = false } = {
 }
 
 test('only the first VIP join gesture starts the pinned form and drawer requests alongside runtime', () => {
-  for (const action of ['join', 'accept', 'reject', 'other-page', 'missing-drawer', 'warm']) {
+  for (const action of ['join', 'accept', 'reject', 'other-page', 'missing-drawer', 'warm', 'legacy']) {
     const f = fixture({campaign: action !== 'other-page', native: action !== 'missing-drawer'});
     try {
       const touched = [];
@@ -63,14 +63,18 @@ test('only the first VIP join gesture starts the pinned form and drawer requests
         return 'https://cdn.example/dist/' + file;
       }};
       if (action === 'warm') f.w.TDBRuntime = {joinVIP() {}};
+      if (action === 'legacy') f.button.setAttribute('data-tdb-consent-join-vip', '');
       const hints = [...f.button.querySelectorAll('link')];
       assert.equal(hints.length, 5);
       assert.ok(hints.every(n => !n.hasAttribute('href')));
       if (action === 'accept' || action === 'reject') f.d.getElementById('cookiescript_' + action).click();
       else f.button.click();
-      if (action === 'join') {
+      if (action === 'join' || action === 'legacy') {
         f.button.click();
-        assert.deepEqual(touched, hints.map(n => n.dataset.file));
+        const expected=hints.map(n => n.dataset.file);
+        if(action === 'join') expected.push('tdb-vip-join.js');
+        assert.deepEqual(touched, expected);
+        assert.equal(f.requests.filter(f => f==='tdb-vip-join.js').length, action==='join'?1:0);
         assert.ok(hints.every(n => n.rel === 'preload' && n.href === 'https://cdn.example/dist/' + n.dataset.file));
         assert.equal(f.d.querySelectorAll('script[src*="tdb-vip"]').length, 0);
         f.api.vipIntent(false);

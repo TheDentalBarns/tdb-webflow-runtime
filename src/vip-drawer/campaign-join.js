@@ -21,13 +21,13 @@
   // If the ordinary owner is already mounting, the shared registry and the content
   // owner's WeakMap share its downloads, Webflow registration, and form element.
   Promise.all([
-    load('tdb-vip-form.js', {
+    load(__TDB_VIP_ASSET_FORM__, {
       attribute: 'data-tdb-vip-form',
       ready: () => Boolean(window.TDBForms && window.TDBVIPForm),
     }),
-    load('tdb-vip-content.js', { ready: () => Boolean(window.TDBVIPContent?.mount) }),
-    load('tdb-vip-content.css', { type: 'style' }),
-    load('tdb-vip-chrome.css', {
+    load(__TDB_VIP_ASSET_CONTENT_SCRIPT__, { ready: () => Boolean(window.TDBVIPContent?.mount) }),
+    load(__TDB_VIP_ASSET_CONTENT_STYLE__, { type: 'style' }),
+    load(__TDB_VIP_ASSET_CHROME__, {
       type: 'style',
       attribute: 'data-tdb-vip-chrome-css',
       ready: () => cssReady('--tdb-vip-chrome-ready'),
@@ -37,7 +37,7 @@
       if (!current() || !cssReady('--tdb-ui-ready')) return;
       // Its native preload is already in flight. Execute only after the real shell styles
       // are ready so the regular loader can safely adopt the controller in either order.
-      await load('tdb-vip-drawer.js', {
+      await load(__TDB_VIP_ASSET_DRAWER__, {
         attribute: 'data-tdb-vip-drawer-js',
         ready: () => Boolean(window.TDBVIPDrawer?.open),
       });

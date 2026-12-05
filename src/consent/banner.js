@@ -188,8 +188,8 @@
         const hero = document.querySelector('[data-tdb-vip-photo-hero] a');
         const control = drawer?.firstElementChild || hero;
         const reduced = drawer && reducedMotion();
-        const hints =
-          drawer && window.TDBRelease && !window.TDBRuntime ? join.querySelectorAll('link') : [];
+        const asset = window.TDBRelease?.asset;
+        const hints = drawer && asset && !window.TDBRuntime ? join.querySelectorAll('link') : [];
         // Transfer the existing lease while the empty shell is moving.
         const release = releaseLock;
         releaseLock = null;
@@ -227,12 +227,14 @@
         classes?.add('is-ready', 'is-vip-opening', 'is-open');
         control?.setAttribute('aria-busy', 'true');
         choose(false, true);
-        // The committed choice has released runtime. Start the cold drawer's own
-        // transfers in this gesture too. Its established loaders still own execution.
+        // The native component opts in. The release always supplies the executable URL.
+        // Warm the five ordinary dependencies in parallel on this same gesture.
         for (const hint of hints) {
-          hint.href = window.TDBRelease.asset(hint.dataset.file);
+          hint.href = asset(hint.dataset.file);
           hint.rel = 'preload';
         }
+        if (hints.length && join.dataset.tdbConsentJoinVip === 'direct')
+          window.TDBModules?.load(asset('tdb-vip-join.js')).catch(() => {});
         focus(control);
         window.TDBRuntime?.joinVIP?.();
       });

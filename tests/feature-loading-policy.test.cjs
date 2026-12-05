@@ -1,3 +1,4 @@
+const { bindVIPAssets } = require('../tools/runtime-build/vip-assets.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -212,7 +213,7 @@ function vipFixture(consent = true) {
     if (file === 'tdb-vip-drawer.js') w.TDBVIPDrawer = { open() { opens++; }, resumeScroll() {} };
     if (file === 'tdb-vip-content.js') w.TDBVIPContent = { mount() { mounts++; } };
   }};
-  w.eval("const TDBRuntimeModuleRoot = new URL('https://cdn.example/dist/');" + read('src/vip-drawer/loader.js'));
+  w.eval("const TDBRuntimeModuleRoot = new URL('https://cdn.example/dist/');" + bindVIPAssets(read('src/vip-drawer/loader.js')));
   w.prepareVIPDrawerLoader();
   return { ...f, requests, stats: () => ({ opens, mounts, announcementLoads }), ready(visible = true) {
     const shell = f.d.querySelector('[data-tdb-announcement]');

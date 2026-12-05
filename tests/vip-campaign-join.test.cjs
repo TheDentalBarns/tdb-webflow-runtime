@@ -1,9 +1,10 @@
+const { bindVIPAssets } = require('../tools/runtime-build/vip-assets.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
-const code = fs.readFileSync(path.join(__dirname, '../src/vip-drawer/campaign-join.js'), 'utf8');
+const code = bindVIPAssets(fs.readFileSync(path.join(__dirname, '../src/vip-drawer/campaign-join.js'), 'utf8'));
 const settle = () => new Promise(resolve => setImmediate(resolve));
 function setup({ native = true, action = 'reject', pending = true, open = false, fail, cancel, ui = true } = {}) {
   const steps = [], body = {}, drawer = {querySelector:()=>body}, origin = {}, emit = [];

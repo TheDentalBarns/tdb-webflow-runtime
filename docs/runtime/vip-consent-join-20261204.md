@@ -35,3 +35,11 @@ When testing a constrained WebKit session, verify the drawer stylesheet is reque
 For the tap-time download change, check the five resources against the runtime response in a fresh browser waterfall. There should be no VIP requests before tapping and no second network transfer when the regular loaders use the assets. To undo only this optimisation, restore pin `63ffe30f59f871c5987e8e33bd866844982ca71d` and remove the hidden asset list from the VIP consent component. The shared decorative arrow can remain.
 
 The staging pin immediately before this motion change was `e1b817d7c2c624e5a69421f80733a3d57391acd3`. To undo only the handoff and spacing change, restore that pin in the existing loader and preload references, clear the small-breakpoint bottom margin on `tdb-vip-consent-join`, and publish to the Webflow subdomain. To remove the whole shortcut, restore the standard consent component on the shared VIP template and the earlier pin `f213621c92f062054038850b18f69f28cd86855c`. Leave the custom domain untouched. Follow the TDB Home architecture and engineering standard for any later promotion.
+
+## Staging consent controller
+
+The native Cookie Consent – VIP button opts in with `data-tdb-consent-join-vip="direct"`. The existing consent click handler writes the essential-only decision and starts the ordinary runtime. During the same gesture it activates the dormant transfer hints and requests the pinned campaign coordinator. The normal Accept all and Essential only buttons never request that coordinator. Returning visitors opening preferences have the normal two choices.
+
+The native button source in `src/consent/vip-action.html` declares a role, destination and filename for each of its five dormant links. Both drawer paths resolve those roles when the release builds. No manifest is downloaded. When changing a dependency, update that source and its native Webflow component together and verify their published attributes. Keep the VIP page head free of a second gesture listener. The normal drawer, form registration, consent, CMS text and focus owners remain authoritative.
+
+Clearing the native button's direct opt-in disables the extra entry while retaining the ordinary handoff. A release rollback must change the full shared immutable pin and publish only to the intended environment.

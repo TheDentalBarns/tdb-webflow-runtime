@@ -1,3 +1,4 @@
+const { bindVIPAssets } = require('../tools/runtime-build/vip-assets.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -157,7 +158,7 @@ test('VIP preload and transport share the registry pin and wait for all CSS owne
         release = r;
       });
     f.w.eval(
-      "const TDBRuntimeModuleRoot=new URL('" + root + "');\n" + read('src/vip-drawer/loader.js'),
+      "const TDBRuntimeModuleRoot=new URL('" + root + "');\n" + bindVIPAssets(read('src/vip-drawer/loader.js')),
     );
     f.w.prepareVIPDrawerLoader();
     const promise = f.w.TDBVIPDrawerLoader.load();

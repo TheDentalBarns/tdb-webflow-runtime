@@ -1,3 +1,4 @@
+const { bindVIPAssets } = require('../tools/runtime-build/vip-assets.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -10,7 +11,7 @@ function fixture() {
   w.getComputedStyle = () => ({ getPropertyValue: () => ready ? '1' : '0' });
   w.requestAnimationFrame = callback => { frames.set(++id, callback);return id; };
   w.cancelAnimationFrame = id => frames.delete(id);
-  w.eval(fs.readFileSync('src/shared/feature-css.js', 'utf8'));
+  w.eval(bindVIPAssets(fs.readFileSync('src/shared/feature-css.js', 'utf8')));
   return {w, frames, setReady: () => ready = true, link: () => w.document.querySelector('link'), frame(count=1) { for(let i=0;i<count;i++){now+=16;const callbacks = [...frames.values()];frames.clear();callbacks.forEach(callback => callback());} }, close: () => w.close()};
 }
 test('cold WebKit gets multiple paints to apply a loaded sheet without a media rewrite or another request', async () => {

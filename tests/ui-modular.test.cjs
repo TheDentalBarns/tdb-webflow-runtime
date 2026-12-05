@@ -1,3 +1,4 @@
+const { bindVIPAssets } = require('../tools/runtime-build/vip-assets.cjs');
 /* Regression checks for preserved CSS declarations and asynchronous ownership.
  * NODE_PATH may provide jsdom/postcss; build dependencies are pinned separately. */
 const test = require('node:test');
@@ -103,7 +104,7 @@ test('slider focus waits for shared and slider CSS before initialising',async()=
 test('native VIP markup still waits for coordination CSS',async()=>{
   const dom=new JSDOM('<!doctype html><html data-wf-page="677cf86df9952f978d94d8a9"><body><div id="tdb-vip-drawer" data-tdb-vip-native="1"></div></body></html>',{runScripts:'outside-only',url:'https://dentalbarns.webflow.io/'}),w=dom.window;
   // Isolate the public loader without starting unrelated features.
-  const source=read('src/vip-drawer/loader.js');
+  const source=bindVIPAssets(read('src/vip-drawer/loader.js'));
   w.eval("const TDBRuntimeModuleRoot=new URL('https://cdn.example/release/dist/');\n"+source);
   w.TDBModules={resolve:url=>String(url)};
   w.TDBRuntimePageState={vipScrollSeed:{lastY:0,up:0,down:0,peek:false}};
