@@ -797,6 +797,16 @@
       "raw": 11710,
       "gzip": 4225,
       "brotli": 3672
+    },
+    "dist/tdb-vip-join.js": {
+      "sources": [
+        "src/vip-drawer/focus-loader.js",
+        "src/vip-drawer/campaign-join.js"
+      ],
+      "sha256": "f7616400cbca29d8a727602d0c89a9e8df53e54778d6b1ee8c16627a2819fd75",
+      "raw": 5278,
+      "gzip": 2177,
+      "brotli": 1908
     }
   }
 }

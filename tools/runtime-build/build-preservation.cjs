@@ -10,6 +10,7 @@ const targets = require('./targets.cjs');
 // These compatibility entries share private source helpers, not window globals
 // or an additional dependency request. Their existing window APIs stay public.
 const isolated = new Set([
+  'dist/tdb-vip-join.js',
   'dist/tdb-home-desktop-instagram.js',
   'dist/tdb-instagram-feed.js',
   'dist/tdb-first-impressions.js',

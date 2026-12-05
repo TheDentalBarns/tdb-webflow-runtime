@@ -188,6 +188,7 @@ module.exports = {
   ],
   'dist/tdb-review-cards.js': ['src/reviews/native/cards.js'],
   'dist/tdb-vip-form.js': ['src/forms/forms.js', 'src/forms/vip-form.js'],
+  'dist/tdb-vip-join.js': ['src/vip-drawer/focus-loader.js', 'src/vip-drawer/campaign-join.js'],
   'dist/tdb-forms.min.js': ['src/forms/forms.js'],
   'dist/tdb-five-senses-loader.js': ['src/five-senses/loader.js'],
   'dist/tdb-five-senses.js': [

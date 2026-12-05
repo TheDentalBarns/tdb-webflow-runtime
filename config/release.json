@@ -63,6 +63,7 @@
     "dist/tdb-vip-content.js",
     "dist/tdb-vip-drawer.js",
     "dist/tdb-vip-form.js",
+    "dist/tdb-vip-join.js",
     "dist/tdb-treatment-guide-cinema.js"
   ],
   "styles": [
