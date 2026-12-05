@@ -18,7 +18,15 @@ test('the VIP notice adds one native button and preserves the standard privacy c
     assert.equal(dialog.querySelectorAll(marker).length, 1);
     assert.equal(action.tagName, 'BUTTON');
     assert.equal(action.type, 'button');
-    assert.equal(action.querySelector('[aria-hidden="true"]').textContent.trim(), '↑');
+    const icon = action.querySelector('[aria-hidden="true"].icon-embed-xxsmall.is-up.tdb-direct-arrow');
+    assert.ok(icon, 'same upward arrow classes as the shared hero button');
+    assert.equal(icon.textContent, '');
+    const hints = [...action.querySelectorAll('[hidden][data-tdb-vip-assets] > link')];
+    assert.deepEqual(hints.map(n => [n.dataset.file, n.as || n.getAttribute('as')]), [
+      ['tdb-vip-form.js', 'script'], ['tdb-vip-drawer.js', 'script'], ['tdb-vip-content.js', 'script'],
+      ['tdb-vip-content.css', 'style'], ['tdb-vip-chrome.css', 'style'],
+    ]);
+    assert.ok(hints.every(n => n.rel === 'preload' && !n.hasAttribute('href') && !n.hasAttribute('crossorigin')));
     const label = action.cloneNode(true);
     label.querySelectorAll('[aria-hidden="true"]').forEach(n => n.remove());
     assert.equal(label.textContent.trim(), 'Join VIP without optional cookies');

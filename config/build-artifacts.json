@@ -75,10 +75,10 @@
         "src/shared/consent-decision.js",
         "src/consent/banner.js"
       ],
-      "sha256": "4ddddab6e513492d3ea97782d577f824c4120dbcdb24fa15ba2e571b02fb28e1",
-      "raw": 10143,
-      "gzip": 4168,
-      "brotli": 3719
+      "sha256": "a187d75fd3ffa59cd230cae6ca803b544c86a6e9e4ebc14955d6f582198663bd",
+      "raw": 10135,
+      "gzip": 4177,
+      "brotli": 3737
     },
     "dist/tdb-consent.js": {
       "sources": [
@@ -88,19 +88,19 @@
         "src/shared/modules.js",
         "src/consent/consent.js"
       ],
-      "sha256": "61009e081937b9074d0a85db26d263e909c6cade7a5614230eb6741f02351592",
-      "raw": 21166,
-      "gzip": 7984,
-      "brotli": 7156
+      "sha256": "67a36bbccfc67cc3e26029ee87d7ee6433d6506d7e3fd3af254e76fddb0ae6e5",
+      "raw": 20946,
+      "gzip": 7970,
+      "brotli": 7145
     },
     "dist/tdb-consent.min.js": {
       "sources": [
         "src/consent/consent.js"
       ],
-      "sha256": "51b5bebadc740c9c5f3bb6852b1b6fa791a5eb37c93f4783311cad4e19b0b536",
-      "raw": 7321,
-      "gzip": 3034,
-      "brotli": 2672
+      "sha256": "481db698ba32ba5d982855ba8ddcfa6d7370dd2475cac9a1360ea6e16e985133",
+      "raw": 7109,
+      "gzip": 3015,
+      "brotli": 2656
     },
     "dist/tdb-drawer.js": {
       "sources": [
@@ -186,10 +186,10 @@
         "src/navbar/navbar-mobile-lock.js",
         "src/navbar/navbar-loader.js"
       ],
-      "sha256": "41cdd7e52029c11a7461f4ee8f320b75193a6905b093acbc4298050013dc30bd",
-      "raw": 32511,
-      "gzip": 10668,
-      "brotli": 9573
+      "sha256": "92b94a35fa192d03ccf86228ceb4056859898769502eebdc5d7a8ae55b2ab93a",
+      "raw": 32291,
+      "gzip": 10660,
+      "brotli": 9580
     },
     "dist/tdb-gallery.js": {
       "sources": [
@@ -599,10 +599,10 @@
         "src/runtime/home-scroll-test.js",
         "src/runtime/runtime.js"
       ],
-      "sha256": "98a53795eaba25bf1986238a65ad13404fb1cc4e3992515dd8c3cbcd43cfcc60",
-      "raw": 96070,
-      "gzip": 26184,
-      "brotli": 22553
+      "sha256": "7e070ca66b31cc648a20a5d5e8a39a7b095c0c728199d38950ece328eff4e683",
+      "raw": 96076,
+      "gzip": 26194,
+      "brotli": 22581
     },
     "dist/tdb-service-awards.js": {
       "sources": [

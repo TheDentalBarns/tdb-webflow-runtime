@@ -59,40 +59,44 @@
   }
   let runtimeRequested = false,
     runtimeAttempts = 0;
-  function releaseRuntime() {
-    if (runtimeRequested || !gatesReady || !allows() || window.CookieScript?.instance?.isOpen?.())
-      return;
+  const notice = () => window.CookieScript?.instance;
+  // The consent owner uses the same immutable asset and readiness contract for
+  // every local release. It never executes third-party code through this path.
+  const local = (file, marker, ready, timeout) =>
+    window.TDBModules.load(base + file, { attribute: 'data-tdb-' + marker, ready, timeout });
+  async function releaseRuntime() {
+    if (runtimeRequested || !allows() || notice()?.isOpen?.()) return;
     runtimeRequested = true;
     runtimeAttempts++;
-    (async () => {
-      await window.TDBModules.load(new URL('tdb-runtime.js', base).href, {
-        attribute: 'data-tdb-runtime',
-        ready: () => typeof window.TDBRuntime?.refresh === 'function',
-      });
-    })().catch((error) => {
+    try {
+      await local(
+        'tdb-runtime.js',
+        'runtime',
+        () => typeof window.TDBRuntime?.refresh === 'function',
+      );
+    } catch (error) {
       console.warn('TDB Runtime handoff failed:', error);
       if (runtimeAttempts < 2)
         setTimeout(() => {
           runtimeRequested = false;
           releaseRuntime();
         }, 1000);
-    });
+    }
   }
 
   // One permission boundary. A category alone is not a valid saved decision.
   function currentState() {
     let value;
     try {
-      value = window.CookieScript?.instance?.currentState?.();
+      value = notice()?.currentState?.();
     } catch (_) {}
-    const decided = value?.action === 'accept' || value?.action === 'reject';
+    const { action, categories } = value || {};
+    const decided = action === 'accept' || action === 'reject';
     return {
       decided,
-      action: decided ? value.action : undefined,
+      action: decided ? action : undefined,
       categories:
-        value?.action === 'accept' && Array.isArray(value.categories)
-          ? value.categories.slice()
-          : ['strict'],
+        action === 'accept' && Array.isArray(categories) ? categories.slice() : ['strict'],
     };
   }
   function allows(category) {
@@ -127,11 +131,7 @@
     return () => {
       if (!enabled()) return Promise.resolve(null);
       return (flight ||= (async () => {
-        await window.TDBModules.load(new URL(file, base), {
-          attribute: 'data-tdb-' + marker,
-          ready: () => !!window[owner],
-          timeout,
-        });
+        await local(file, marker, () => !!window[owner], timeout);
         return activate(window[owner]);
       })()
         .catch((error) => {
@@ -346,14 +346,12 @@
   }
 
   function loadGoogleAnalytics() {
-    const src = `https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`;
-    const alreadyPresent = Boolean(
-      document.querySelector(`script[src*="googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}"]`),
-    );
+    const path = `googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`;
+    const alreadyPresent = document.querySelector(`script[src*="${path}"]`);
 
-    requestPerformanceScript('analytics', src, 'data-tdb-ga-js');
+    requestPerformanceScript('analytics', 'https://www.' + path, 'data-tdb-ga-js');
 
-    window.dataLayer = window.dataLayer || [];
+    window.dataLayer ||= [];
 
     if (typeof window.gtag !== 'function') {
       window.gtag = function gtag() {
@@ -385,8 +383,7 @@
       fbq.version = '2.0';
       fbq.queue = [];
 
-      window.fbq = fbq;
-      window._fbq = fbq;
+      window.fbq = window._fbq = fbq;
     }
 
     requestPerformanceScript(
@@ -409,16 +406,10 @@
   }
 
   function showCookieSettings() {
-    const show = window.CookieScript?.instance?.show;
-
-    if (typeof show === 'function') {
-      pendingShowSettings = false;
-      show.call(window.CookieScript.instance);
-      return true;
-    }
-
-    pendingShowSettings = true;
-    return false;
+    const instance = notice();
+    pendingShowSettings = typeof instance?.show !== 'function';
+    if (!pendingShowSettings) instance.show();
+    return !pendingShowSettings;
   }
 
   function handleCookieScriptReady() {

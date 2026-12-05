@@ -4,7 +4,7 @@ const TDBVIPTriggerSelector =
 function tdbPreloadVIPScript(src) {
   if (
     (tdbUIIsReady() && tdbStyleIsReady('--tdb-vip-ui-ready')) ||
-    document.querySelector('link[data-tdb-vip-preload],script[data-tdb-vip-drawer-js]')
+    document.querySelector(`link[rel="preload"][href="${src}"],script[data-tdb-vip-drawer-js]`)
   )
     return;
   const link = document.createElement('link');

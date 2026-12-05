@@ -87,22 +87,12 @@
     );
   }
   function pushConsentUpdate(categories) {
-    window.dataLayer = window.dataLayer || [];
-    window.dataLayer.push({
+    (window.dataLayer ||= []).push({
       event: `${COOKIE_NAME}Updated[${categories.join(',')}]`,
     });
   }
   function dispatchState() {
-    dispatch('CurrentState', api.currentState());
-  }
-  function activateWithKeyboard(element, callback) {
-    element.addEventListener('click', callback);
-    if (element.tagName === 'BUTTON') return;
-    element.addEventListener('keydown', (event) => {
-      if (!['Enter', ' ', 'Spacebar'].includes(event.key)) return;
-      event.preventDefault();
-      callback();
-    });
+    dispatch('CurrentState', readDecision());
   }
   function cancelOpenFrames() {
     clearTimeout(textOpenTimer);
@@ -182,8 +172,10 @@
       'body[data-tdb-vip-campaign] button[data-tdb-consent-join-vip]',
     );
     refs = { root, dialog, motion, backdrop, surface, scroll, join };
-    activateWithKeyboard(accept, api.acceptAllAction);
-    activateWithKeyboard(reject, api.rejectAllAction);
+    // Both Webflow consent components author native buttons. Keyboard and touch
+    // dispatch the same click, including for the campaign-only third button.
+    accept.addEventListener('click', api.acceptAllAction);
+    reject.addEventListener('click', api.rejectAllAction);
     if (join) {
       for (const type of ['pointerdown', 'click', 'focusin'])
         window.addEventListener(type, blockScrollKeys, true);
@@ -195,6 +187,10 @@
         const hero = document.querySelector('[data-tdb-vip-photo-hero] a');
         const control = drawer?.firstElementChild || hero;
         const reduced = drawer && reducedMotion();
+        const hints =
+          drawer && window.TDBRelease && !window.TDBRuntime
+            ? join.querySelectorAll('link[data-file]')
+            : [];
         // Transfer the existing lease while the empty shell is moving.
         const release = releaseLock;
         releaseLock = null;
@@ -204,6 +200,7 @@
           if (api.vipIntent !== finish) return;
           delete api.vipIntent;
           clearTimeout(timer);
+          for (const hint of hints) hint.remove();
           const cancelled = open || document.activeElement?.closest('#VIP-inline');
           classes?.remove('is-vip-opening');
           if (!reveal || cancelled) {
@@ -231,6 +228,9 @@
         classes?.add('is-ready', 'is-vip-opening', 'is-open');
         control?.setAttribute('aria-busy', 'true');
         choose(false, true);
+        // The committed choice has released runtime. Start the cold drawer's own
+        // transfers in this gesture too. Its established loaders still own execution.
+        for (const hint of hints) hint.href = window.TDBRelease.asset(hint.dataset.file);
         focus(drawer?.firstElementChild);
         window.TDBRuntime?.joinVIP?.();
       });
@@ -255,36 +255,29 @@
     refs.scroll.classList.toggle('is-consent-content-open', visible);
     refs.backdrop.classList.toggle('is-consent-open', visible);
   }
+  function expose(root, visible) {
+    root.inert = !visible;
+    root.setAttribute('aria-hidden', String(!visible));
+  }
   function show(immediate) {
     const instant = immediate === true;
     const found = mount();
     if (!found) return;
     api.vipIntent?.(false);
     if (found.join && readDecision().action) found.join.remove();
-    const {
-      root: root,
-      dialog: dialog,
-      surface: surface,
-      backdrop: backdrop,
-      motion: motion,
-      scroll: scroll,
-    } = found;
+    const { root, dialog, surface, backdrop, motion, scroll } = found;
     if (open && !closing && surface.classList.contains('is-consent-surface-open')) return;
     clearTimeout(closeTimer);
     cancelOpenFrames();
     // The shared lock reads page geometry; acquire before any banner writes.
-    if (!releaseLock)
-      releaseLock = window.TDBScrollLock.acquire({
-        allow: [scroll],
-      });
+    releaseLock ||= window.TDBScrollLock.acquire({ allow: [scroll] });
     if (closeTimer) resetTextState();
     root.style.zIndex = '';
     if (!open) lastFocus = document.activeElement;
     open = true;
     closing = false;
-    root.setAttribute('aria-hidden', 'false');
+    expose(root, true);
     root.classList.add('is-consent-active');
-    root.inert = false;
     dialog.style.removeProperty('pointer-events');
     chrome(false);
     function reveal() {
@@ -309,8 +302,7 @@
   function releaseConsent(afterClose) {
     const { root } = refs;
     if (lastFocus?.isConnected) focus(lastFocus);
-    root.inert = true;
-    root.setAttribute('aria-hidden', 'true');
+    expose(root, false);
     releaseLock?.();
     releaseLock = null;
     open = false;

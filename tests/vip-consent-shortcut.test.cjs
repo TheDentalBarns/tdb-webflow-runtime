@@ -50,6 +50,39 @@ function fixture({ campaign = true, saved, native = false, reduced = false } = {
   return {w,d,api,button,hero,field,locks,events,requests,scrolled,writes:()=>writes,advance,close:()=>w.close()};
 }
 
+test('only the first VIP join gesture starts the pinned form and drawer requests alongside runtime', () => {
+  for (const action of ['join', 'accept', 'reject', 'other-page', 'missing-drawer', 'warm']) {
+    const f = fixture({campaign: action !== 'other-page', native: action !== 'missing-drawer'});
+    try {
+      const touched = [];
+      f.w.TDBRelease = {asset(file) {
+        assert.deepEqual([...f.api.currentState().categories], ['strict']);
+        assert.equal(f.api.currentState().action, 'reject');
+        assert.ok(f.requests.includes('tdb-runtime.js'), 'runtime already requested on the same tap');
+        touched.push(file);
+        return 'https://cdn.example/dist/' + file;
+      }};
+      if (action === 'warm') f.w.TDBRuntime = {joinVIP() {}};
+      const hints = [...f.button.querySelectorAll('link')];
+      assert.equal(hints.length, 5);
+      assert.ok(hints.every(n => !n.hasAttribute('href')));
+      if (action === 'accept' || action === 'reject') f.d.getElementById('cookiescript_' + action).click();
+      else f.button.click();
+      if (action === 'join') {
+        f.button.click();
+        assert.deepEqual(touched, hints.map(n => n.dataset.file));
+        assert.ok(hints.every(n => n.href === 'https://cdn.example/dist/' + n.dataset.file));
+        assert.equal(f.d.querySelectorAll('script[src*="tdb-vip"]').length, 0);
+        f.api.vipIntent(false);
+        assert.ok(hints.every(n => !n.isConnected));
+      } else {
+        assert.deepEqual(touched, []);
+        assert.ok(hints.every(n => !n.hasAttribute('href')));
+      }
+    } finally {f.close();}
+  }
+});
+
 test('the native shell and outgoing consent overlap in the gesture even with all enhancements missing', () => {
   const f=fixture({native:true});
   try {

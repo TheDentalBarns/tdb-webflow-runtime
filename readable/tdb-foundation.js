@@ -272,22 +272,12 @@
     );
   }
   function pushConsentUpdate(categories) {
-    window.dataLayer = window.dataLayer || [];
-    window.dataLayer.push({
+    (window.dataLayer ||= []).push({
       event: `${COOKIE_NAME}Updated[${categories.join(',')}]`,
     });
   }
   function dispatchState() {
-    dispatch('CurrentState', api.currentState());
-  }
-  function activateWithKeyboard(element, callback) {
-    element.addEventListener('click', callback);
-    if (element.tagName === 'BUTTON') return;
-    element.addEventListener('keydown', (event) => {
-      if (!['Enter', ' ', 'Spacebar'].includes(event.key)) return;
-      event.preventDefault();
-      callback();
-    });
+    dispatch('CurrentState', readDecision());
   }
   function cancelOpenFrames() {
     clearTimeout(textOpenTimer);
@@ -367,8 +357,10 @@
       'body[data-tdb-vip-campaign] button[data-tdb-consent-join-vip]',
     );
     refs = { root, dialog, motion, backdrop, surface, scroll, join };
-    activateWithKeyboard(accept, api.acceptAllAction);
-    activateWithKeyboard(reject, api.rejectAllAction);
+    // Both Webflow consent components author native buttons. Keyboard and touch
+    // dispatch the same click, including for the campaign-only third button.
+    accept.addEventListener('click', api.acceptAllAction);
+    reject.addEventListener('click', api.rejectAllAction);
     if (join) {
       for (const type of ['pointerdown', 'click', 'focusin'])
         window.addEventListener(type, blockScrollKeys, true);
@@ -380,6 +372,10 @@
         const hero = document.querySelector('[data-tdb-vip-photo-hero] a');
         const control = drawer?.firstElementChild || hero;
         const reduced = drawer && reducedMotion();
+        const hints =
+          drawer && window.TDBRelease && !window.TDBRuntime
+            ? join.querySelectorAll('link[data-file]')
+            : [];
         // Transfer the existing lease while the empty shell is moving.
         const release = releaseLock;
         releaseLock = null;
@@ -389,6 +385,7 @@
           if (api.vipIntent !== finish) return;
           delete api.vipIntent;
           clearTimeout(timer);
+          for (const hint of hints) hint.remove();
           const cancelled = open || document.activeElement?.closest('#VIP-inline');
           classes?.remove('is-vip-opening');
           if (!reveal || cancelled) {
@@ -416,6 +413,9 @@
         classes?.add('is-ready', 'is-vip-opening', 'is-open');
         control?.setAttribute('aria-busy', 'true');
         choose(false, true);
+        // The committed choice has released runtime. Start the cold drawer's own
+        // transfers in this gesture too. Its established loaders still own execution.
+        for (const hint of hints) hint.href = window.TDBRelease.asset(hint.dataset.file);
         focus(drawer?.firstElementChild);
         window.TDBRuntime?.joinVIP?.();
       });
@@ -440,36 +440,29 @@
     refs.scroll.classList.toggle('is-consent-content-open', visible);
     refs.backdrop.classList.toggle('is-consent-open', visible);
   }
+  function expose(root, visible) {
+    root.inert = !visible;
+    root.setAttribute('aria-hidden', String(!visible));
+  }
   function show(immediate) {
     const instant = immediate === true;
     const found = mount();
     if (!found) return;
     api.vipIntent?.(false);
     if (found.join && readDecision().action) found.join.remove();
-    const {
-      root: root,
-      dialog: dialog,
-      surface: surface,
-      backdrop: backdrop,
-      motion: motion,
-      scroll: scroll,
-    } = found;
+    const { root, dialog, surface, backdrop, motion, scroll } = found;
     if (open && !closing && surface.classList.contains('is-consent-surface-open')) return;
     clearTimeout(closeTimer);
     cancelOpenFrames();
     // The shared lock reads page geometry; acquire before any banner writes.
-    if (!releaseLock)
-      releaseLock = window.TDBScrollLock.acquire({
-        allow: [scroll],
-      });
+    releaseLock ||= window.TDBScrollLock.acquire({ allow: [scroll] });
     if (closeTimer) resetTextState();
     root.style.zIndex = '';
     if (!open) lastFocus = document.activeElement;
     open = true;
     closing = false;
-    root.setAttribute('aria-hidden', 'false');
+    expose(root, true);
     root.classList.add('is-consent-active');
-    root.inert = false;
     dialog.style.removeProperty('pointer-events');
     chrome(false);
     function reveal() {
@@ -494,8 +487,7 @@
   function releaseConsent(afterClose) {
     const { root } = refs;
     if (lastFocus?.isConnected) focus(lastFocus);
-    root.inert = true;
-    root.setAttribute('aria-hidden', 'true');
+    expose(root, false);
     releaseLock?.();
     releaseLock = null;
     open = false;
@@ -691,40 +683,44 @@
   }
   let runtimeRequested = false,
     runtimeAttempts = 0;
-  function releaseRuntime() {
-    if (runtimeRequested || !gatesReady || !allows() || window.CookieScript?.instance?.isOpen?.())
-      return;
+  const notice = () => window.CookieScript?.instance;
+  // The consent owner uses the same immutable asset and readiness contract for
+  // every local release. It never executes third-party code through this path.
+  const local = (file, marker, ready, timeout) =>
+    window.TDBModules.load(base + file, { attribute: 'data-tdb-' + marker, ready, timeout });
+  async function releaseRuntime() {
+    if (runtimeRequested || !allows() || notice()?.isOpen?.()) return;
     runtimeRequested = true;
     runtimeAttempts++;
-    (async () => {
-      await window.TDBModules.load(new URL('tdb-runtime.js', base).href, {
-        attribute: 'data-tdb-runtime',
-        ready: () => typeof window.TDBRuntime?.refresh === 'function',
-      });
-    })().catch((error) => {
+    try {
+      await local(
+        'tdb-runtime.js',
+        'runtime',
+        () => typeof window.TDBRuntime?.refresh === 'function',
+      );
+    } catch (error) {
       console.warn('TDB Runtime handoff failed:', error);
       if (runtimeAttempts < 2)
         setTimeout(() => {
           runtimeRequested = false;
           releaseRuntime();
         }, 1000);
-    });
+    }
   }
 
   // One permission boundary. A category alone is not a valid saved decision.
   function currentState() {
     let value;
     try {
-      value = window.CookieScript?.instance?.currentState?.();
+      value = notice()?.currentState?.();
     } catch (_) {}
-    const decided = value?.action === 'accept' || value?.action === 'reject';
+    const { action, categories } = value || {};
+    const decided = action === 'accept' || action === 'reject';
     return {
       decided,
-      action: decided ? value.action : undefined,
+      action: decided ? action : undefined,
       categories:
-        value?.action === 'accept' && Array.isArray(value.categories)
-          ? value.categories.slice()
-          : ['strict'],
+        action === 'accept' && Array.isArray(categories) ? categories.slice() : ['strict'],
     };
   }
   function allows(category) {
@@ -759,11 +755,7 @@
     return () => {
       if (!enabled()) return Promise.resolve(null);
       return (flight ||= (async () => {
-        await window.TDBModules.load(new URL(file, base), {
-          attribute: 'data-tdb-' + marker,
-          ready: () => !!window[owner],
-          timeout,
-        });
+        await local(file, marker, () => !!window[owner], timeout);
         return activate(window[owner]);
       })()
         .catch((error) => {
@@ -978,14 +970,12 @@
   }
 
   function loadGoogleAnalytics() {
-    const src = `https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`;
-    const alreadyPresent = Boolean(
-      document.querySelector(`script[src*="googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}"]`),
-    );
+    const path = `googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`;
+    const alreadyPresent = document.querySelector(`script[src*="${path}"]`);
 
-    requestPerformanceScript('analytics', src, 'data-tdb-ga-js');
+    requestPerformanceScript('analytics', 'https://www.' + path, 'data-tdb-ga-js');
 
-    window.dataLayer = window.dataLayer || [];
+    window.dataLayer ||= [];
 
     if (typeof window.gtag !== 'function') {
       window.gtag = function gtag() {
@@ -1017,8 +1007,7 @@
       fbq.version = '2.0';
       fbq.queue = [];
 
-      window.fbq = fbq;
-      window._fbq = fbq;
+      window.fbq = window._fbq = fbq;
     }
 
     requestPerformanceScript(
@@ -1041,16 +1030,10 @@
   }
 
   function showCookieSettings() {
-    const show = window.CookieScript?.instance?.show;
-
-    if (typeof show === 'function') {
-      pendingShowSettings = false;
-      show.call(window.CookieScript.instance);
-      return true;
-    }
-
-    pendingShowSettings = true;
-    return false;
+    const instance = notice();
+    pendingShowSettings = typeof instance?.show !== 'function';
+    if (!pendingShowSettings) instance.show();
+    return !pendingShowSettings;
   }
 
   function handleCookieScriptReady() {
