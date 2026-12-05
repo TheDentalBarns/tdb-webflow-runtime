@@ -280,6 +280,9 @@
   function dispatchState() {
     dispatch('CurrentState', readDecision());
   }
+  function finishAnimations(element) {
+    element.getAnimations().forEach((animation) => animation.finish());
+  }
   function cancelOpenFrames() {
     clearTimeout(textOpenTimer);
     cancelAnimationFrame(openFrame);
@@ -308,6 +311,7 @@
       },
     );
   }
+  const inInline = (target) => target?.closest?.('#VIP-inline');
   function isEditable(target) {
     return (
       target?.isContentEditable ||
@@ -320,8 +324,7 @@
         drawer = refs.drawer,
         handle = drawer?.firstElementChild;
       const inside = drawer?.contains(target);
-      if (key === 'Tab' || (type === 'focusin' && !inside && !target.closest?.('#VIP-inline')))
-        focus(handle);
+      if (key === 'Tab' || (type === 'focusin' && !inside && !inInline(target))) focus(handle);
       else if (
         key === 'Escape' ||
         (type === 'focusin' && !inside) ||
@@ -370,56 +373,54 @@
         if (!open || closing || !join.isConnected || api.vipIntent) return;
         const drawer = (refs.drawer = byId('tdb-vip-drawer'));
         const classes = drawer?.classList;
-        const hero = document.querySelector('[data-tdb-vip-photo-hero] a');
+        const hero = byId('vip-join')?.firstElementChild;
         const control = drawer?.firstElementChild || hero;
-        const reduced = drawer && reducedMotion();
-        const asset = window.TDBRelease?.asset;
-        const hints = drawer && asset && !window.TDBRuntime ? join.querySelectorAll('link') : [];
+
+        const base = window.TDBRelease?.base;
+        const hints = drawer && base && !window.TDBRuntime ? join.querySelectorAll('link') : [];
         // Transfer the existing lease while the empty shell is moving.
         const release = releaseLock;
         releaseLock = null;
         // Neither the native shell nor the decision waits on the feature runtime.
-        const timer = setTimeout(() => finish(), 2500);
+        const timer = setTimeout(finish, 2500);
         function finish(reveal) {
           if (api.vipIntent !== finish) return;
           delete api.vipIntent;
           clearTimeout(timer);
           for (const hint of hints) hint.remove();
-          const cancelled = open || document.activeElement?.closest('#VIP-inline');
+          const cancelled = open || inInline(document.activeElement);
           classes?.remove('is-vip-opening');
           if (!reveal || cancelled) {
             classes?.remove('is-open');
             drawer?.toggleAttribute('inert', !classes.contains('is-peeking'));
           }
-          if (reduced) drawer.style.transitionDuration = '';
+
           control?.removeAttribute('aria-busy');
           if (reveal && !cancelled) reveal(hero);
           release?.();
           if (!reveal && !cancelled) {
-            const field =
-              reveal === false
-                ? hero
-                : document.querySelector('#VIP-inline input:not([type=hidden])');
+            const field = reveal === false ? hero : byId('vip-inline-name');
             focus(field);
             if (reveal !== false) field?.scrollIntoView({ block: 'center', behavior: 'instant' });
           }
         }
         api.vipIntent = finish;
         if (hero) lastFocus = hero;
-        if (reduced) drawer.style.transitionDuration = '0s';
+
         drawer?.removeAttribute('inert');
         drawer?.removeAttribute('aria-hidden');
         classes?.add('is-ready', 'is-vip-opening', 'is-open');
+        if (drawer && reducedMotion()) finishAnimations(drawer);
         control?.setAttribute('aria-busy', 'true');
         choose(false, true);
         // The native component opts in. The release always supplies the executable URL.
         // Warm the five ordinary dependencies in parallel on this same gesture.
         for (const hint of hints) {
-          hint.href = asset(hint.dataset.file);
+          hint.href = base + hint.dataset.file;
           hint.rel = 'preload';
         }
-        if (hints.length && join.dataset.tdbConsentJoinVip === 'direct')
-          window.TDBModules?.load(asset('tdb-vip-join.js')).catch(() => {});
+        if (hints.length && join.value)
+          window.TDBModules?.load(base + encodeURIComponent(join.value)).catch(() => {});
         focus(control);
         window.TDBRuntime?.joinVIP?.();
       });
@@ -481,8 +482,7 @@
       reveal();
       // Finish the four native opening transitions before the first paint.
       // The shared sheet no longer needs a generated CSS override.
-      for (const node of [backdrop, surface, scroll, motion])
-        for (const animation of node.getAnimations()) animation.finish();
+      [backdrop, surface, scroll, motion].forEach(finishAnimations);
     } else
       openFrame = requestAnimationFrame(() => {
         openFrame = requestAnimationFrame(reveal);

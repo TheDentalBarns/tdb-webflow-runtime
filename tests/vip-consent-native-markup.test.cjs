@@ -18,6 +18,7 @@ test('the VIP notice adds one native button and preserves the standard privacy c
     assert.equal(dialog.querySelectorAll(marker).length, 1);
     assert.equal(action.tagName, 'BUTTON');
     assert.equal(action.type, 'button');
+    assert.equal(action.value, 'tdb-vip-join.js');
     const icon = action.querySelector('[aria-hidden="true"].icon-embed-xxsmall.is-up.tdb-direct-arrow');
     assert.ok(icon, 'same upward arrow classes as the shared hero button');
     assert.equal(icon.textContent, '');

@@ -7,10 +7,10 @@ const marker = '[data-tdb-consent-join-vip]';
 
 function fixture({ campaign = true, saved, native = false, reduced = false } = {}) {
   const dom = new JSDOM('<body' + (campaign ? ' data-tdb-vip-campaign' : '') + '>' +
-    '<header data-tdb-vip-photo-hero><a href="#vipform">Join VIP<span>↑</span></a></header>' +
+    '<header data-tdb-vip-photo-hero><div id="vip-join"><a href="#vipform">Join VIP<span>&uarr;</span></a></div></header>' +
     (native ? '<div id="tdb-vip-drawer" data-tdb-vip-native="1" class="tdb-vip-drawer"><a class="tdb-vip-drawer-handle" href="#VIP">Join VIP</a><div class="tdb-vip-drawer-body"></div></div>' : '') +
     read('src/consent/banner.html') +
-    '<section id="VIP-inline"><input autocomplete="given-name" name="Name"></section></body>',
+    '<section id="VIP-inline"><input id="vip-inline-name" autocomplete="given-name" name="Name"></section></body>',
     { url: 'https://dentalbarns.webflow.io/vip/test', runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window, d = w.document;
   const timers = new Map(), events = [], requests = [], scrolled = [], locks = new Set();
@@ -55,15 +55,17 @@ test('only the first VIP join gesture starts the pinned form and drawer requests
     const f = fixture({campaign: action !== 'other-page', native: action !== 'missing-drawer'});
     try {
       const touched = [];
-      f.w.TDBRelease = {asset(file) {
+      f.w.TDBRelease = {base:'https://cdn.example/dist/'};
+      const href = Object.getOwnPropertyDescriptor(f.w.HTMLLinkElement.prototype,'href');
+      Object.defineProperty(f.w.HTMLLinkElement.prototype,'href',{...href,set(url) {
         assert.deepEqual([...f.api.currentState().categories], ['strict']);
-        assert.equal(f.api.currentState().action, 'reject');
-        assert.ok(f.requests.includes('tdb-runtime.js'), 'runtime already requested on the same tap');
-        touched.push(file);
-        return 'https://cdn.example/dist/' + file;
-      }};
+        assert.equal(f.api.currentState().action,'reject');
+        assert.ok(f.requests.includes('tdb-runtime.js'));
+        touched.push(new URL(url).pathname.split('/').pop());
+        return href.set.call(this,url);
+      }});
       if (action === 'warm') f.w.TDBRuntime = {joinVIP() {}};
-      if (action === 'legacy') f.button.setAttribute('data-tdb-consent-join-vip', '');
+      if (action === 'legacy') f.button.value='';
       const hints = [...f.button.querySelectorAll('link')];
       assert.equal(hints.length, 5);
       assert.ok(hints.every(n => !n.hasAttribute('href')));
@@ -72,7 +74,7 @@ test('only the first VIP join gesture starts the pinned form and drawer requests
       if (action === 'join' || action === 'legacy') {
         f.button.click();
         const expected=hints.map(n => n.dataset.file);
-        if(action === 'join') expected.push('tdb-vip-join.js');
+
         assert.deepEqual(touched, expected);
         assert.equal(f.requests.filter(f => f==='tdb-vip-join.js').length, action==='join'?1:0);
         assert.ok(hints.every(n => n.rel === 'preload' && n.href === 'https://cdn.example/dist/' + n.dataset.file));
@@ -133,8 +135,9 @@ for(const action of ['click','Enter',' ','Escape','settings','pagehide']) test('
 test('reduced motion applies only to this handoff and a fully stalled form falls back once',()=>{
   const f=fixture({native:true,reduced:true});
   try{
-    const drawer=f.d.querySelector('#tdb-vip-drawer');f.button.click();
-    assert.equal(drawer.style.transitionDuration,'0s');
+    const drawer=f.d.querySelector('#tdb-vip-drawer');let finished=0;
+    drawer.getAnimations=()=>[{finish(){finished++}}];f.button.click();
+    assert.equal(finished,1);assert.equal(drawer.style.transitionDuration,'');
     assert.equal(f.d.querySelector('#tdb-consent-root').classList.contains('is-consent-active'),false);
     const late=f.api.vipIntent;f.advance(2500);late(()=>assert.fail('late open'));
     assert.equal(drawer.style.transitionDuration,'');
