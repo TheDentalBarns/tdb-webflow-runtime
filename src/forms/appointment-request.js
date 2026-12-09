@@ -5,14 +5,15 @@
   if (window.__tdbVIPAppointments) return;
   window.__tdbVIPAppointments = true;
   const name = 'Appointment_Request';
+  const startName = 'Appointment_Request_In_Progress';
   const pixel = '1326762815429148';
   const endpoint = 'https://webflow.com/api/v1/form/' + document.documentElement.dataset.wfSite;
   const entry = document.currentScript;
-  const pages = entry?.getAttribute('data-tdb-appointment-pages')?.split(/\s+/);
+  const share = entry?.getAttribute('data-tdb-meta-appointments') === 'on';
   // Existing component ownership covers both native forms and a newly mounted drawer.
   const vip = '[data-tdb-vip-form],[data-tdb-vip-native]';
   const started = new WeakSet();
-  // One first-party notification per attempt. Never inspect a field value or forward the start.
+  // One first-party notification per attempt. Never inspect a field value.
   function firstEdit(event) {
     if (!event.isTrusted) return;
     const field = event.target,
@@ -28,7 +29,18 @@
     )
       return;
     started.add(form);
-    window.dispatchEvent(new Event('Appointment_Request_In_Progress'));
+    let ticket = 0;
+    try {
+      if (share) ticket = permission();
+    } catch {
+      /* The first-party event is independent of consent tooling. */
+    }
+    window.dispatchEvent(new Event(startName));
+    try {
+      forward(startName, ticket);
+    } catch {
+      /* Optional analytics cannot interrupt the field edit. */
+    }
   }
   document.addEventListener('input', firstEdit, true);
   document.addEventListener('change', firstEdit, true);
@@ -39,18 +51,77 @@
   window.addEventListener('pagehide', () => {
     navigation++;
   });
-  // Approvals concern transmission only. The action is identical on all pages.
-  // Exact full URLs avoid transmitting a clinical path, search string or fragment.
-  function approved(raw) {
-    if (!pages?.includes(raw)) return false;
-    const u = new URL(raw);
+  // Core setup removes paths and queries. An unknown referring domain can itself
+  // disclose sensitive information. Only neutral or practice-owned origins qualify.
+  const hosts = ['www.thedentalbarns.co.uk', 'thedentalbarns.co.uk', 'dentalbarns.webflow.io'];
+  const refHosts = [
+    ...hosts,
+    'facebook.com',
+    'instagram.com',
+    'messenger.com',
+    'google.com',
+    'google.co.uk',
+    'bing.com',
+    'youtube.com',
+    'pinterest.com',
+    'tiktok.com',
+    'x.com',
+    't.co',
+    'linktr.ee',
+  ];
+  function shareableContext() {
+    if (window.top !== window || location.protocol !== 'https:' || !hosts.includes(location.host))
+      return false;
+    const policy =
+      document.referrerPolicy || document.querySelector('meta[name="referrer" i]')?.content || '';
+    if (
+      policy &&
+      ![
+        'origin',
+        'same-origin',
+        'no-referrer',
+        'strict-origin',
+        'origin-when-cross-origin',
+        'strict-origin-when-cross-origin',
+      ].includes(policy.toLowerCase())
+    )
+      return false;
+    if (!document.referrer) return true;
+    const r = new URL(document.referrer);
     return (
-      ['https://www.thedentalbarns.co.uk', 'https://dentalbarns.webflow.io'].includes(u.origin) &&
-      u.href === u.origin + u.pathname &&
-      /^\/(?:contact\/?|vip\/(?:become-a-patient|instagram|facebook|google|youtube|pinterest|tiktok|x)\/?)?$/.test(
-        u.pathname,
+      r.protocol === 'https:' &&
+      refHosts.some(
+        (h) =>
+          r.hostname === h ||
+          (!hosts.includes(h) && h !== 'linktr.ee' && r.hostname.endsWith('.' + h)),
       )
     );
+  }
+  function forward(kind, ticket) {
+    if (!share || !ticket || ticket !== permission() || !shareableContext()) return;
+    const fbq = window.fbq;
+    if (typeof fbq?.callMethod !== 'function') return;
+    const configured = fbq.getState?.().pixels?.find((p) => p.id === pixel);
+    const instance = fbq.instance;
+    // Read only. If the SDK changes, protections are unavailable, or matching
+    // becomes enabled, leave the website event local. Never override Meta rules.
+    if (
+      !configured ||
+      instance?.optIns?.isOptedIn?.(pixel, 'ProtectedDataMode') !== true ||
+      instance.optIns.isOptedIn(pixel, 'AutomaticMatching') ||
+      instance.optIns.isOptedIn(pixel, 'InferredEvents') ||
+      !instance.pluginConfig?.get?.(pixel, 'protectedDataMode')
+    )
+      return;
+    if (
+      Object.keys(configured).some(
+        (k) =>
+          /^(?:alternateUserData|userData|censoredUserData)/.test(k) &&
+          Object.keys(configured[k] || {}).length,
+      )
+    )
+      return;
+    fbq('trackSingleCustom', pixel, kind);
   }
   function permission() {
     const c = window.TDBConsent;
@@ -84,12 +155,7 @@
           visit = navigation;
         let ticket = 0;
         try {
-          if (
-            approved(page) &&
-            window.top === window &&
-            (!document.referrer || approved(document.referrer)) &&
-            window.TDBFormsLoader?.permitsReplay?.(form) !== false
-          )
+          if (share && window.TDBFormsLoader?.permitsReplay?.(form) !== false)
             ticket = permission();
         } catch {
           /* Optional advertising cannot affect the local confirmation. */
@@ -130,13 +196,7 @@
               started.delete(form);
               // No detail, form reference, storage, cookie or network request.
               window.dispatchEvent(new Event(name));
-              if (!ticket || page !== location.href || ticket !== permission()) return;
-              const fbq = window.fbq;
-              if (
-                typeof fbq?.callMethod === 'function' &&
-                fbq.getState?.().pixels?.some((p) => p.id === pixel)
-              )
-                fbq('trackSingleCustom', pixel, name);
+              if (page === location.href) forward(name, ticket);
             } catch {
               /* Let Webflow and its other completion callbacks continue. */
             }

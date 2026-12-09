@@ -599,10 +599,10 @@
         "src/runtime/home-scroll-test.js",
         "src/runtime/runtime.js"
       ],
-      "sha256": "db42ac6b2c13ac75ff109b1f700af4a23a9d1931cd388c4e47db43642d9e2516",
-      "raw": 96407,
-      "gzip": 26323,
-      "brotli": 22687
+      "sha256": "3c20490761e12ecbf7412cfc12765c0382f4d95b67de2959db2e05df9eaf520b",
+      "raw": 96412,
+      "gzip": 26325,
+      "brotli": 22669
     },
     "dist/tdb-service-awards.js": {
       "sources": [
@@ -662,10 +662,10 @@
         "src/startup/smooth-scroll.js",
         "src/startup/start.js"
       ],
-      "sha256": "480e54342d7f8d586c68ac2096c7dd275bc9a3a1acb896bf52cc18a8d549a04f",
-      "raw": 17339,
-      "gzip": 6504,
-      "brotli": 5818
+      "sha256": "87175da4dad4c40c51cbb28547b3c57107b5262434afcad0d95b72e964cf2a4c",
+      "raw": 18167,
+      "gzip": 6804,
+      "brotli": 6084
     },
     "dist/tdb-ticker.js": {
       "sources": [

@@ -2495,7 +2495,7 @@ function prepareFormsLoader() {
     // never promote a denied or withdrawn first submit into a conversion.
     const replay = { allowed: false };
     pending.set(form, replay);
-    if (document.querySelector('script[data-tdb-start][data-tdb-appointment-pages]')) {
+    if (document.querySelector('script[data-tdb-start][data-tdb-meta-appointments="on"]')) {
       try {
         const consent = window.TDBConsent;
         replay.allowed = consent.allows('targeting') === true;

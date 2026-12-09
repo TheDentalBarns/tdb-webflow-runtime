@@ -45,13 +45,30 @@ function fixture({
     if (sdk === 'throws') throw Error('synthetic advertising failure');
   };
   w.fbq.callMethod = () => {};
-  w.fbq.getState = () => ({ pixels: [{ id: sdk === 'other-dataset' ? '000' : pixel }] });
+  w.fbq.getState = () => ({
+    pixels: [
+      {
+        id: sdk === 'other-dataset' ? '000' : pixel,
+        userData: sdk === 'matching-fields' ? { synthetic: true } : {},
+      },
+    ],
+  });
+  w.fbq.instance = {
+    optIns: {
+      isOptedIn: (_id, p) =>
+        p === 'ProtectedDataMode'
+          ? sdk !== 'unprotected'
+          : p === 'AutomaticMatching'
+            ? sdk === 'auto-matching'
+            : p === 'InferredEvents' && sdk === 'inference',
+    },
+    pluginConfig: { get: () => (sdk === 'missing-policy' ? null : { standardParams: {} }) },
+  };
   if (sdk === 'stub') delete w.fbq.callMethod;
   if (sdk === 'absent') delete w.fbq;
   function bind() {
     const s = d.createElement('script');
-    if (approved)
-      s.setAttribute('data-tdb-appointment-pages', [base + route, base + '/contact'].join(' '));
+    if (approved) s.setAttribute('data-tdb-meta-appointments', 'on');
     Object.defineProperty(d, 'currentScript', { configurable: true, value: s });
     w.eval(source);
   }
@@ -175,15 +192,15 @@ for (const route of [
   '/vip/instagram#SyntheticOnly',
   '/unreviewed-new-page',
 ])
-  run('site-wide classification, held advertising context ' + route, { route }, (x) => {
+  run('same generic event on every VIP route with protected URLs ' + route, { route }, (x) => {
     x.submit();
     x.resolve();
     assert.equal(x.notes.length, 1);
-    assert.equal(x.calls.length, 0);
+    assert.deepEqual(x.calls, [expected]);
   });
 run(
-  'sensitive incoming referrer cannot accompany an ad call',
-  { referrer: base + '/treatments/veneers' },
+  'unknown referring domain cannot accompany an ad call',
+  { referrer: 'https://health-referral.example.org/referral' },
   (x) => {
     x.submit();
     x.resolve();
@@ -285,7 +302,17 @@ run('pagehide prevents an old response from replaying on restore', {}, (x) => {
   assert.deepEqual(x.notes, []);
   assert.deepEqual(x.calls, []);
 });
-for (const sdk of ['absent', 'stub', 'other-dataset', 'throws'])
+for (const sdk of [
+  'absent',
+  'stub',
+  'other-dataset',
+  'throws',
+  'unprotected',
+  'auto-matching',
+  'inference',
+  'missing-policy',
+  'matching-fields',
+])
   run('Webflow succeeds if Pixel is ' + sdk, { sdk }, (x) => {
     x.submit();
     x.resolve();

@@ -46,13 +46,6 @@ for (const [key] of Object.entries(snap)) {
 const dw = new JSDOM(read(path.join(root, 'src/vip-drawer/content.html'))).window;
 const drawer = dw.document.querySelector('form').closest('.w-form').outerHTML;
 dw.close();
-const appApproved = [
-  host + '/',
-  host + '/contact',
-  host + '/vip/become-a-patient',
-  host + '/vip/instagram',
-  host + '/vip/facebook',
-].join(' ');
 const states = {
   all: ['strict', 'performance', 'targeting', 'functionality'],
   targeting: ['strict', 'targeting'],
@@ -60,9 +53,19 @@ const states = {
   reject: ['strict'],
   undecided: ['strict'],
 };
-function setup({ state, blockSDK, throwSDK }) {
+function setup({ state, blockSDK, throwSDK, unprotected, matching }) {
   const w = window,
-    t = (w.__qa = { events: [], starts: [], calls: [], wires: [], state, blockSDK, throwSDK });
+    t = (w.__qa = {
+      events: [],
+      starts: [],
+      calls: [],
+      wires: [],
+      state,
+      blockSDK,
+      throwSDK,
+      unprotected,
+      matching,
+    });
   const choices = {
     all: ['strict', 'performance', 'targeting', 'functionality'],
     targeting: ['strict', 'targeting'],
@@ -93,7 +96,7 @@ function setup({ state, blockSDK, throwSDK }) {
   );
   w.alert = () => {};
 }
-const sdk = `(()=>{const f=window.fbq;if(!f)throw Error('no existing base');let pixels=[];f.getState=()=>({pixels});f.callMethod=(...a)=>{window.__qa.calls.push(a);if(a[0]==='init'){pixels.push({id:a[1]});return;}let kind,px;if(a[0]==='track'){kind=a[1];px=pixels[0]?.id;}else if(a[0]==='trackSingleCustom'){kind=a[2];px=a[1];if(window.__qa.throwSDK)throw Error('synthetic SDK failure');}else return;let u=new URL('https://www.facebook.com/tr/');u.searchParams.set('id',px);u.searchParams.set('ev',kind);u.searchParams.set('dl',location.href);if(document.referrer)u.searchParams.set('rl',document.referrer);const img=new Image();window.__qa.wires.push(img);img.src=u;};for(const a of f.queue.splice(0))f.callMethod(...a);})();`;
+const sdk = `(()=>{const f=window.fbq;if(!f)throw Error('no existing base');let pixels=[];f.instance={optIns:{isOptedIn:(_id,k)=>k==='ProtectedDataMode'?!window.__qa.unprotected:k==='AutomaticMatching'&&window.__qa.matching},pluginConfig:{get:()=>({standardParams:{}})}};f.getState=()=>({pixels});f.callMethod=(...a)=>{window.__qa.calls.push(a);if(a[0]==='init'){pixels.push({id:a[1]});return;}let kind,px;if(a[0]==='track'){kind=a[1];px=pixels[0]?.id;}else if(a[0]==='trackSingleCustom'){kind=a[2];px=a[1];if(window.__qa.throwSDK)throw Error('synthetic SDK failure');}else return;let u=new URL('https://www.facebook.com/tr/');u.searchParams.set('id',px);u.searchParams.set('ev',kind);u.searchParams.set('dl',window.__qa.unprotected?location.href:location.origin);if(document.referrer)u.searchParams.set('rl',window.__qa.unprotected?document.referrer:new URL(document.referrer).origin);const img=new Image();window.__qa.wires.push(img);img.src=u;};for(const a of f.queue.splice(0))f.callMethod(...a);})();`;
 const cases = [
   { key: 'all-vip', route: 'vip' },
   { key: 'all-instagram-drawer', route: 'instagram', drawer: true },
@@ -101,22 +104,29 @@ const cases = [
   { key: 'all-home-drawer', route: 'home', drawer: true },
   { key: 'all-facebook-renamed', route: 'facebook', rename: true },
   { key: 'drawer-no-ids', route: 'contact', drawer: true, rename: true },
-  { key: 'unknown-neutral-campaign', route: 'vip', url: '/vip/another-campaign', ad: 0 },
-  { key: 'treatment-embedded', route: 'treatment', ad: 0 },
-  { key: 'treatment-drawer', route: 'treatment', drawer: true, ad: 0 },
-  { key: 'assessment-embedded', route: 'assessment', ad: 0 },
+  { key: 'unknown-neutral-campaign', route: 'vip', url: '/vip/another-campaign' },
+  { key: 'treatment-embedded', route: 'treatment' },
+  { key: 'treatment-drawer', route: 'treatment', drawer: true },
+  { key: 'assessment-embedded', route: 'assessment' },
   {
-    key: 'query-and-fragment-held',
+    key: 'query-and-fragment-stripped',
     route: 'instagram',
     url: '/vip/instagram?qa=synthetic#test',
-    ad: 0,
   },
   {
-    key: 'sensitive-referrer-held',
+    key: 'same-site-referrer-path-stripped',
     route: 'contact',
     referrer: host + '/treatments/veneers',
-    ad: 0,
   },
+  {
+    key: 'unknown-referrer-held',
+    route: 'contact',
+    referrer: 'https://sensitive-referral.example.org/intake',
+    ad: 0,
+    startAd: 0,
+  },
+  { key: 'protection-disabled', route: 'treatment', unprotected: true, ad: 0, startAd: 0 },
+  { key: 'matching-enabled', route: 'treatment', matching: true, ad: 0, startAd: 0 },
   { key: 'targeting-existing-pixel', change: 'targeting' },
   { key: 'targeting-fresh', state: 'targeting', ad: 0 },
   { key: 'performance-only', state: 'performance', ad: 0 },
@@ -182,7 +192,7 @@ function documentFor(c) {
     '/jquery.js"></script><script src="' +
     assets +
     '/webflow.js"></script><script data-tdb-start ' +
-    (c.releaseOff ? '' : 'data-tdb-appointment-pages="' + appApproved + '"') +
+    (c.releaseOff ? '' : 'data-tdb-meta-appointments="on"') +
     ' src="' +
     assets +
     '/tdb-start.min.js"></script>' +
@@ -195,7 +205,13 @@ function documentFor(c) {
 async function runCase(browser, profile, c) {
   const state = c.state || 'all';
   const ctx = await browser.newContext({ ...profile.context, serviceWorkers: 'block' });
-  await ctx.addInitScript(setup, { state, blockSDK: !!c.blockSDK, throwSDK: !!c.throwSDK });
+  await ctx.addInitScript(setup, {
+    state,
+    blockSDK: !!c.blockSDK,
+    throwSDK: !!c.throwSDK,
+    unprotected: !!c.unprotected,
+    matching: !!c.matching,
+  });
   const page = await ctx.newPage();
   page.setDefaultTimeout(5500);
   let pending = null,
@@ -203,6 +219,7 @@ async function runCase(browser, profile, c) {
     fields = 0,
     ack = 0,
     adWire = 0,
+    startWire = 0,
     pvWire = 0,
     errors = [],
     otherNetwork = 0,
@@ -258,8 +275,9 @@ async function runCase(browser, profile, c) {
         return c.blockSDK ? r.abort() : clear(r, 200, sdk, 'application/javascript');
       if (u.hostname === 'www.facebook.com' && u.pathname === '/tr/') {
         const kind = u.searchParams.get('ev');
-        if (kind === ev) {
-          adWire++;
+        if (kind === ev || kind === ev + '_In_Progress') {
+          if (kind === ev) adWire++;
+          else startWire++;
           adRows.push({
             keys: [...u.searchParams.keys()],
             id: u.searchParams.get('id'),
@@ -433,15 +451,29 @@ async function runCase(browser, profile, c) {
       ]),
       'detail-free local starts',
     );
-    assert(
-      !result.calls.some((a) => a.includes('Appointment_Request_In_Progress')),
-      'starts never forward',
+    const startAd =
+      c.startAd ??
+      (c.invalid ||
+      c.other ||
+      c.cold ||
+      c.blockSDK ||
+      c.releaseOff ||
+      c.change === 'reject' ||
+      !['all'].includes(state)
+        ? 0
+        : c.repeat
+          ? 2
+          : 1);
+    assert.deepEqual(
+      result.calls.filter((a) => a[0] === 'trackSingleCustom' && a[2] === ev + '_In_Progress'),
+      Array.from({ length: startAd }, () => ['trackSingleCustom', id, ev + '_In_Progress']),
+      'consent-gated real edits, no field data',
     );
     assert(
       result.events.every((a) => a[0] === ev && a[1] && !a[2]),
       'detail-free local event',
     );
-    const a = result.calls.filter((v) => v[0] === 'trackSingleCustom');
+    const a = result.calls.filter((v) => v[0] === 'trackSingleCustom' && v[2] === ev);
     assert.deepEqual(
       a,
       Array.from({ length: ad }, () => ['trackSingleCustom', id, ev]),
@@ -451,11 +483,14 @@ async function runCase(browser, profile, c) {
     const wait = new Promise((r) => setTimeout(r, 45));
     await wait;
     assert.equal(adWire, c.throwSDK ? 0 : ad, 'intercepted mocked ad requests');
+    assert.equal(startWire, c.throwSDK ? 0 : startAd, 'intercepted mocked start requests');
     const pv =
       ['all', 'performance'].includes(state) || c.during === 'all' || c.duringCold === 'all';
     assert.equal(pvWire, c.blockSDK ? 0 : pv ? 1 : 0, 'unchanged PageView');
     for (const row of adRows) {
       assert.equal(row.id, id);
+      assert.equal(row.page, host);
+      if (row.referrer) assert.equal(row.referrer, new URL(c.referrer).origin);
       assert.deepEqual(
         row.keys.sort(),
         row.referrer ? ['dl', 'ev', 'id', 'rl'] : ['dl', 'ev', 'id'],
@@ -481,6 +516,8 @@ async function runCase(browser, profile, c) {
       localStarts: result.starts.length,
       mockedMetaCalls: ad,
       mockedMetaRequests: adWire,
+      mockedMetaStartCalls: startAd,
+      mockedMetaStartRequests: startWire,
       pageViewsBeforeRefresh: result.calls.filter((x) => x[0] === 'track' && x[1] === 'PageView')
         .length,
       webflowPosts: posts,
