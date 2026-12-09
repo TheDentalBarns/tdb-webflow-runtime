@@ -134,12 +134,12 @@
   window.TDBConsentCookie = Object.freeze({ read, raw, action });
 })();
 
-/* Native TDB consent v4.0.11. Browser helper CSS is delivered by early tdb-ui.css. */
+/* Native TDB consent v4.0.12. Browser helper CSS is delivered by early tdb-ui.css. */
 (() => {
   'use strict';
   const script = (window.CookieScript ||= function CookieScript() {});
   if (script.instance?.__tdbNative) return;
-  const VERSION = '4.0.11',
+  const VERSION = '4.0.12',
     COOKIE_NAME = 'CookieScriptConsent',
     COOKIE_DAYS = 30,
     ALL_CATEGORIES = ['performance', 'strict', 'targeting', 'functionality'],
@@ -194,7 +194,7 @@
     // An explicit choice applies to this visit even when a webview silently
     // drops cookie writes. It also takes precedence over an older saved choice
     // if storage becomes unavailable when someone withdraws permission.
-    // Both category lists are private constants. Only readDecision exposes a copy.
+    // readDecision exposes a copy of the categories selected for this visit.
     visitDecision = { action, categories };
     const value = encodeURIComponent(
         JSON.stringify({
@@ -479,14 +479,15 @@
     }
     if (handoff) releaseConsent(afterClose);
   }
-  function choose(all, immediate) {
+  function choose(all, immediate, selection) {
     if (closing) return;
-    const categories = all ? ALL_CATEGORIES : STRICT_ONLY;
-    writeDecision(all ? 'accept' : 'reject', categories);
+    const categories = selection || (all ? ALL_CATEGORIES : STRICT_ONLY);
+    writeDecision(all || selection ? 'accept' : 'reject', categories);
     hide(() => {
       if (all) api.onAcceptAll();
+      else if (selection) api.onAccept();
       else api.onReject();
-      dispatch(all ? 'AcceptAll' : 'Reject');
+      dispatch(all ? 'AcceptAll' : selection ? 'Accept' : 'Reject');
       dispatchState();
       categories.forEach((category) => dispatch(`Category-${category}`));
       pushConsentUpdate(categories);
@@ -513,7 +514,14 @@
     acceptAllAction: () => choose(true),
     rejectAllAction: () => choose(false),
     acceptAction(categories) {
-      choose(Array.isArray(categories) && categories.includes('performance'));
+      const chosen = ALL_CATEGORIES.filter(
+        (c) => c === 'strict' || (Array.isArray(categories) && categories.includes(c)),
+      );
+      choose(
+        chosen.length === ALL_CATEGORIES.length,
+        false,
+        chosen.length > 1 && chosen.length < ALL_CATEGORIES.length ? chosen : undefined,
+      );
     },
     applyCurrentCookiesState: dispatchState,
     forceDispatchCSLoadEvent() {

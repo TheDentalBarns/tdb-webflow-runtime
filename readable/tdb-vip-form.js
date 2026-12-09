@@ -170,7 +170,7 @@
   }
 })();
 
-/* Shared VIP form behaviour v1.3.0. Designer owns markup and all visual states.
+/* Shared VIP form behaviour v1.4.0. Designer owns markup and all visual states.
  * Reuses TDBForms for validation/phone handling and Webflow for submission.
  * Field names, option values and attribution are preserved; native instances
  * can provide unique DOM IDs through the shared form marker.
@@ -182,9 +182,7 @@
     'select[name="Treatment-Of-Interest"],select[name="Treatment of Interest"],select[name="Treatment Of Interest"]';
   const FORMS = '#email-form, #vip-drawer-form, form[data-tdb-vip-form]';
   const SHARE = '[data-tdb-vip-share]';
-  const seen = new WeakSet(),
-    tracked = new WeakSet();
-  const successObservers = new WeakSet();
+  const seen = new WeakSet();
   const originalFormCopy = new WeakMap();
   const path = location.pathname.toLowerCase().replace(/\/$/, '');
   // The collection template publishes the campaign's wording and service choices.
@@ -370,18 +368,6 @@
       handle.setAttribute('aria-label', drawerLabel);
   }
 
-  function checkSuccess(wrapper) {
-    // Skip geometry when tracking cannot run or this form already sent its lead.
-    if (tracked.has(wrapper) || !wrapper.querySelector(FORMS)) return;
-    const success = wrapper.querySelector('.w-form-done');
-    if (!success || success.hidden || success.style.display === 'none') return;
-    if (getComputedStyle(success).display === 'none' || !success.getClientRects().length) return;
-    tracked.add(wrapper);
-    // Match the existing Meta owner. A lingering fbq global is not consent.
-    if (!window.TDBConsent?.allows('performance') || typeof window.fbq !== 'function') return;
-    window.fbq('trackSingle', '1326762815429148', 'Lead');
-  }
-
   function fieldStates(root = document) {
     root
       .querySelectorAll(
@@ -414,7 +400,7 @@
   });
 
   function scan(root) {
-    const selector = SELECT + ',' + FORMS;
+    const selector = SELECT;
     const candidates = [
       ...(root.matches?.(selector) ? [root] : []),
       ...root.querySelectorAll(selector),
@@ -424,18 +410,6 @@
       if (seen.has(select)) return;
       seen.add(select);
       initialise(select);
-    });
-    const forms = candidates.filter((node) => node.matches(FORMS));
-    forms.forEach((form) => {
-      const wrapper = form.closest('.w-form'),
-        success = wrapper?.querySelector('.w-form-done');
-      if (!success || successObservers.has(success)) return;
-      successObservers.add(success);
-      new MutationObserver(() => checkSuccess(wrapper)).observe(success, {
-        attributes: true,
-        attributeFilter: ['class', 'style', 'hidden'],
-      });
-      checkSuccess(wrapper);
     });
   }
 
@@ -556,7 +530,7 @@
     },
   });
   window.TDBVIPForm = Object.freeze({
-    version: '1.3.0',
+    version: '1.4.0',
     refresh: () => {
       scan(document);
       document.querySelectorAll(SELECT).forEach(render);

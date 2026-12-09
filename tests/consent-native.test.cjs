@@ -88,6 +88,15 @@ function setup(cookie, fontGate, extraMarkup = '') {
  assert.equal(x.root.querySelector('.tdb-consent-scroll').classList.contains('is-consent-content-open'),true,'rapid reopening restores the content reveal');
  x.api.hide();await sleep(490);assert.equal(x.w.TDBScrollLock.active,false);x.dom.window.close();
  for(const cookie of [{action:'reject',categories:[]},{a:'accept',c:'performance,targeting'},{action:'acceptall',categories:[]}]){x=setup(cookie);await sleep(40);assert.equal(x.root.getAttribute('aria-hidden'),'true');assert.ok(['accept','reject'].includes(x.api.currentState().action));x.dom.window.close();}
+ for(const selected of ['targeting','performance']) {
+   x=setup();x.api.acceptAction([selected]);await sleep(500);
+   assert.deepEqual(Array.from(x.api.currentState().categories).sort(),[selected,'strict'].sort());
+   assert.equal(x.w.TDBConsent.allows('targeting'),selected==='targeting');
+   assert.equal(x.w.TDBConsent.allows('performance'),selected==='performance');
+   assert.equal(!!x.w.document.querySelector('script[data-tdb-meta-js]'),selected==='performance',
+     'partial choices preserve the existing performance gate for the base Pixel');
+   x.dom.window.close();
+ }
  x=setup({action:'invalid'});await sleep(40);assert.equal(x.root.getAttribute('aria-hidden'),'false');x.dom.window.close();
  x=setup(undefined,new Promise(()=>{}));await sleep(45);
  assert.equal(x.root.getAttribute('aria-hidden'),'false','banner opens even when fonts never become ready');

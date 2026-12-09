@@ -6,7 +6,7 @@ function prepareFormsLoader() {
   const vipIntent = '#tdb-vip-drawer .tdb-vip-drawer-handle, [href*="#vip" i], [data-vip-open]';
   const observed = new WeakSet(),
     edited = new WeakSet(),
-    pending = new WeakSet();
+    pending = new WeakMap();
   let flight = null,
     loaded = false,
     proximityObserver,
@@ -75,7 +75,22 @@ function prepareFormsLoader() {
     event.preventDefault();
     event.stopImmediatePropagation();
     if (pending.has(form)) return;
-    pending.add(form);
+    // The native replay below is the same user action. A later grant must
+    // never promote a denied or withdrawn first submit into a conversion.
+    const replay = { allowed: false };
+    pending.set(form, replay);
+    if (document.querySelector('script[data-tdb-start][data-tdb-appointment-pages]')) {
+      try {
+        const consent = window.TDBConsent;
+        replay.allowed = consent.allows('targeting') === true;
+        if (replay.allowed)
+          replay.off = consent.subscribe(() => {
+            if (!consent.allows('targeting')) replay.allowed = false;
+          });
+      } catch {
+        replay.allowed = false;
+      }
+    }
     const submitter = event.submitter;
     const oldBusy = form.getAttribute('aria-busy');
     form.setAttribute('aria-busy', 'true');
@@ -92,6 +107,11 @@ function prepareFormsLoader() {
       .catch(() => showFailure(form))
       .finally(() => {
         pending.delete(form);
+        try {
+          replay.off?.();
+        } catch {
+          /* Keep native cleanup independent. */
+        }
         if (oldBusy === null) form.removeAttribute('aria-busy');
         else form.setAttribute('aria-busy', oldBusy);
       });
@@ -109,9 +129,10 @@ function prepareFormsLoader() {
     root.querySelectorAll?.(formSelector).forEach(observeForm);
   }
   window.TDBFormsLoader = Object.freeze({
-    version: '1.0.0',
+    version: '1.1.0',
     load: loadForms,
     wasEdited: (select) => edited.has(select),
+    permitsReplay: (form) => !pending.has(form) || pending.get(form).allowed,
     status: () => ({ loaded, loading: !!flight && !loaded }),
   });
   // Calculator intent must survive the interval before the form bundle arrives.

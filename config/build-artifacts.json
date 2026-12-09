@@ -75,10 +75,10 @@
         "src/shared/consent-decision.js",
         "src/consent/banner.js"
       ],
-      "sha256": "525ddf1e82782c1b4d282fdae714bd6d403800df891728f1a1259aae28262402",
-      "raw": 10030,
-      "gzip": 4167,
-      "brotli": 3728
+      "sha256": "afc4a1c8dfeb1ab8f27ee13fd57d7ea3a18016a581d25d27e63d393cedf57ef0",
+      "raw": 10151,
+      "gzip": 4219,
+      "brotli": 3771
     },
     "dist/tdb-consent.js": {
       "sources": [
@@ -88,10 +88,10 @@
         "src/shared/modules.js",
         "src/consent/consent.js"
       ],
-      "sha256": "03d5d922e56cc3ec8a61d8f8ff9c04e4c60e824fdd4b55142f89871c363803f8",
-      "raw": 20841,
-      "gzip": 7953,
-      "brotli": 7134
+      "sha256": "9c5b0c38712ddf713fa153e590c7f1362694b701dfad84705ad25bdf1efe5029",
+      "raw": 20962,
+      "gzip": 8008,
+      "brotli": 7170
     },
     "dist/tdb-consent.min.js": {
       "sources": [
@@ -186,10 +186,10 @@
         "src/navbar/navbar-mobile-lock.js",
         "src/navbar/navbar-loader.js"
       ],
-      "sha256": "86bf4d5b3702d634b9ac21b61317d8aaf2f178c127d84f0f634521dabe4370b5",
-      "raw": 32186,
-      "gzip": 10643,
-      "brotli": 9553
+      "sha256": "11e5dcabd38651c0c67f9f8da3b033f24efb38a91fedb2f9f3329b018632ce29",
+      "raw": 32307,
+      "gzip": 10703,
+      "brotli": 9602
     },
     "dist/tdb-gallery.js": {
       "sources": [
@@ -599,10 +599,10 @@
         "src/runtime/home-scroll-test.js",
         "src/runtime/runtime.js"
       ],
-      "sha256": "7e070ca66b31cc648a20a5d5e8a39a7b095c0c728199d38950ece328eff4e683",
-      "raw": 96076,
-      "gzip": 26194,
-      "brotli": 22581
+      "sha256": "db42ac6b2c13ac75ff109b1f700af4a23a9d1931cd388c4e47db43642d9e2516",
+      "raw": 96407,
+      "gzip": 26323,
+      "brotli": 22687
     },
     "dist/tdb-service-awards.js": {
       "sources": [
@@ -652,6 +652,7 @@
     "dist/tdb-start.min.js": {
       "sources": [
         "src/startup/release.js",
+        "src/forms/appointment-request.js",
         "src/shared/motion-policy.js",
         "src/shared/motion-profile.js",
         "src/shared/modules.js",
@@ -661,10 +662,10 @@
         "src/startup/smooth-scroll.js",
         "src/startup/start.js"
       ],
-      "sha256": "484d859f21a08f7ef9ae7fc460ed32e5819d79bc91d192b9091b7ead380afc43",
-      "raw": 15013,
-      "gzip": 5559,
-      "brotli": 4982
+      "sha256": "de77af1409e1a9fce2372a7af8c443a135b3ba6091502e46c3f27131c75ff105",
+      "raw": 16862,
+      "gzip": 6322,
+      "brotli": 5663
     },
     "dist/tdb-ticker.js": {
       "sources": [
@@ -793,10 +794,10 @@
         "src/forms/forms.js",
         "src/forms/vip-form.js"
       ],
-      "sha256": "1467437b99249aac288a6ebbdc7478fd6af2c91741690696245790e4f699d8d6",
-      "raw": 11710,
-      "gzip": 4225,
-      "brotli": 3672
+      "sha256": "e258d1b114c886c0ec0b3a954f1ac2dc3e102b39afc67792daaeb61729dc3d76",
+      "raw": 11098,
+      "gzip": 3973,
+      "brotli": 3466
     },
     "dist/tdb-vip-join.js": {
       "sources": [

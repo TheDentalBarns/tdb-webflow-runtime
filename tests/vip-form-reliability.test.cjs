@@ -23,7 +23,7 @@ test('cancelled reset preserves selection and field state',async()=>{
  const x=setup();try{x.load();x.select.value='Smile Design';x.select.dispatchEvent(new x.w.Event('change',{bubbles:true}));x.form.addEventListener('reset',e=>e.preventDefault());x.form.reset();await flush();assert.equal(x.select.value,'Smile Design');assert(x.select.classList.contains('is-filled'));}finally{x.w.close();}
 });
 
-test('two native VIP instances with unique IDs reset and report success independently',async()=>{
+test('two native VIP instances reset independently and visible panels never send a conversion',async()=>{
  const html=['vip-inline-form','email-form'].map(id=>markup().replace('id="email-form"',`id="${id}" data-tdb-vip-form`)).join('');
  const x=setup('/vip/instagram',html);
  try {
@@ -35,10 +35,10 @@ test('two native VIP instances with unique IDs reset and report success independ
   assert.equal(forms[0].querySelector('select').value,'');assert(forms[0].querySelector('button').disabled);
   assert.equal(forms[1].querySelector('select').value,'Smile Design','reset remains scoped to the selected form');
   for(const form of forms){form.closest('.w-form').querySelector('.w-form-done').style.display='block';await flush();}
-  assert.equal(leads,2,'one consented lead for each successful form');
+  assert.equal(leads,0,'displaying either success panel is not a conversion');
   x.w.TDBVIPForm.refresh();
   for(const done of x.w.document.querySelectorAll('.w-form-done'))done.classList.add('changed');
-  await flush();assert.equal(leads,2,'refresh cannot duplicate success tracking');
+  await flush();assert.equal(leads,0,'refresh must not produce a conversion');
  } finally {x.w.close();}
 });
 for(const legacy of ['Fast Track','Signature Assessment ✦'])test('normalises '+legacy+' without losing selection',()=>{
@@ -73,8 +73,8 @@ test('Implants is available on unrelated forms without replacing an existing sel
  const x=setup('/contact',markup('<option selected>Invisalign</option><option>I’m not sure</option>'));
  try{x.load();assert.equal(x.select.value,'Invisalign');assert([...x.select.options].some(o=>o.value==='Implants'));assert.equal(x.select.lastElementChild.textContent,'I’m not sure');x.w.TDBVIPInterest.fromCalculator('Implants');assert.equal(x.select.value,'Implants');}finally{x.w.close();}
 });
-for(const consent of [false,true])test('lead reporting obeys current permission: '+consent,async()=>{
- const x=setup('/');try{let sent=0;x.w.fbq=()=>sent++;x.w.TDBConsent.allows=category=>consent&&category==='performance';x.w.HTMLElement.prototype.getClientRects=()=>[{}];x.load();const done=x.w.document.querySelector('.w-form-done');done.style.display='block';await flush();assert.equal(sent,consent?1:0);x.w.TDBConsent.allows=()=>true;done.classList.add('changed');await flush();assert.equal(sent,consent?1:0,'no retroactive or duplicate lead');}finally{x.w.close();}
+for(const consent of [false,true])test('a displayed panel never sends the retired Lead, including after a permission change: '+consent,async()=>{
+ const x=setup('/');try{let sent=0;x.w.fbq=()=>sent++;x.w.TDBConsent.allows=category=>consent&&category==='performance';x.w.HTMLElement.prototype.getClientRects=()=>[{}];x.load();const done=x.w.document.querySelector('.w-form-done');done.style.display='block';await flush();assert.equal(sent,0);x.w.TDBConsent.allows=()=>true;done.classList.add('changed');await flush();assert.equal(sent,0,'no retroactive or duplicate lead');}finally{x.w.close();}
 });
 test('share supports a focused child, key repeat and separate keyboard activations', async () => {
   const x = setup('/', markup() + '<a data-tdb-vip-share role="button" tabindex="0"><span tabindex="0">Share</span></a>');
