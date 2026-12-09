@@ -62,7 +62,7 @@ const states = {
 };
 function setup({ state, blockSDK, throwSDK }) {
   const w = window,
-    t = (w.__qa = { events: [], calls: [], wires: [], state, blockSDK, throwSDK });
+    t = (w.__qa = { events: [], starts: [], calls: [], wires: [], state, blockSDK, throwSDK });
   const choices = {
     all: ['strict', 'performance', 'targeting', 'functionality'],
     targeting: ['strict', 'targeting'],
@@ -87,6 +87,9 @@ function setup({ state, blockSDK, throwSDK }) {
   };
   w.addEventListener('Appointment_Request', (e) =>
     t.events.push([e.type, e.target === w, 'detail' in e]),
+  );
+  w.addEventListener('Appointment_Request_In_Progress', (e) =>
+    t.starts.push([e.type, e.target === w, 'detail' in e]),
   );
   w.alert = () => {};
 }
@@ -327,6 +330,25 @@ async function runCase(browser, profile, c) {
       }, loader);
     }
     async function fill() {
+      if (!c.cold) {
+        const field = form
+          .locator('input[type="email"],input[type="text"],input:not([type])')
+          .first();
+        const before = await page.evaluate(() => window.__qa.starts.length);
+        await field.focus();
+        await field.evaluate((el) => el.dispatchEvent(new Event('input', { bubbles: true })));
+        assert.equal(
+          await page.evaluate(() => window.__qa.starts.length),
+          before,
+          'focus and scripted population do not count',
+        );
+        await field.pressSequentially('ab');
+        assert.equal(
+          await page.evaluate(() => window.__qa.starts.length),
+          before + (c.other ? 0 : 1),
+          'one start for two trusted edits',
+        );
+      }
       await form.evaluate((f) => {
         for (const el of f.elements) {
           if (el.type === 'submit' || el.type === 'hidden') continue;
@@ -397,10 +419,24 @@ async function runCase(browser, profile, c) {
       ad = c.ad ?? 1;
     const result = await page.evaluate(() => ({
       events: window.__qa.events,
+      starts: window.__qa.starts,
       calls: window.__qa.calls,
       form: window.TDBVIPForm?.version,
     }));
     assert.equal(result.events.length, n, 'local confirmations');
+    assert.deepEqual(
+      result.starts,
+      Array.from({ length: c.invalid || c.other || c.cold ? 0 : c.repeat ? 2 : 1 }, () => [
+        'Appointment_Request_In_Progress',
+        true,
+        false,
+      ]),
+      'detail-free local starts',
+    );
+    assert(
+      !result.calls.some((a) => a.includes('Appointment_Request_In_Progress')),
+      'starts never forward',
+    );
     assert(
       result.events.every((a) => a[0] === ev && a[1] && !a[2]),
       'detail-free local event',
@@ -442,6 +478,7 @@ async function runCase(browser, profile, c) {
     return {
       case: c.key,
       local: n,
+      localStarts: result.starts.length,
       mockedMetaCalls: ad,
       mockedMetaRequests: adWire,
       pageViewsBeforeRefresh: result.calls.filter((x) => x[0] === 'track' && x[1] === 'PageView')
