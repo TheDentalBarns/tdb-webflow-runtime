@@ -17,6 +17,7 @@ function fixture({
   choice = 'all',
   sdk = 'ready',
   duplicate = false,
+  identify = false,
   label = 'Reserve my place',
 } = {}) {
   const dom = new JSDOM(
@@ -69,6 +70,7 @@ function fixture({
   function bind() {
     const s = d.createElement('script');
     if (approved) s.setAttribute('data-tdb-meta-appointments', 'on');
+    if (identify) s.setAttribute('data-tdb-enquiry-id', 'internal');
     Object.defineProperty(d, 'currentScript', { configurable: true, value: s });
     w.eval(source);
   }
@@ -334,4 +336,71 @@ run('URL change while the request is in flight holds the ad call', {}, (x) => {
   x.resolve();
   assert.equal(x.notes.length, 1);
   assert.deepEqual(x.calls, []);
+});
+const occurrenceKey = 'tdb_enquiry_event_id';
+const occurrenceOf = (f) => f.elements.namedItem(occurrenceKey)?.value;
+for (const kind of ['embedded', 'drawer']) {
+  run(
+    'one internal ID for retries and a new ID for a returning enquiry in ' + kind,
+    { identify: true },
+    (x) => {
+      const f = x[kind];
+      x.submit(f);
+      const first = occurrenceOf(f);
+      assert.match(first, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      assert.equal(new x.w.FormData(f).get(occurrenceKey), first);
+      assert.equal(f.elements.namedItem(occurrenceKey).dataset.name, occurrenceKey);
+      x.resolve(0, 400);
+      x.submit(f);
+      assert.equal(occurrenceOf(f), first);
+      x.resolve(1);
+      x.submit(f);
+      const second = occurrenceOf(f);
+      assert.ok(second && first !== second);
+      x.resolve(2);
+      assert.deepEqual(x.calls, [expected, expected]);
+      assert.deepEqual(
+        x.notes.map((n) => n[2]),
+        [false, false],
+      );
+    },
+  );
+}
+run('same in-flight attempt is confirmed only once', { identify: true }, (x) => {
+  x.submit();
+  const id = occurrenceOf(x.embedded);
+  x.submit();
+  assert.equal(occurrenceOf(x.embedded), id);
+  x.resolve(1);
+  x.resolve(0);
+  assert.equal(x.calls.length, 1);
+});
+run(
+  'internal correlation works on refused advertising, leaves other forms alone',
+  { identify: true, choice: 'reject' },
+  (x) => {
+    x.submit(x.unrelated);
+    assert.equal(occurrenceOf(x.unrelated), undefined);
+    x.submit();
+    assert.ok(occurrenceOf(x.embedded));
+    x.resolve(1);
+    assert.equal(x.calls.length, 0);
+  },
+);
+run('never adopt a user-supplied reserved ID', { identify: true }, (x) => {
+  const input = x.d.createElement('input');
+  input.type = 'hidden';
+  input.name = occurrenceKey;
+  input.value = 'existing';
+  x.embedded.append(input);
+  x.submit();
+  x.resolve();
+  assert.equal(input.value, 'existing');
+  assert.deepEqual(x.calls, [expected]);
+});
+run('no ID field when internal correlation is disabled', {}, (x) => {
+  x.submit();
+  assert.equal(occurrenceOf(x.embedded), undefined);
+  x.resolve();
+  assert.deepEqual(x.calls, [expected]);
 });

@@ -10,6 +10,32 @@
   const endpoint = 'https://webflow.com/api/v1/form/' + document.documentElement.dataset.wfSite;
   const entry = document.currentScript;
   const share = entry?.getAttribute('data-tdb-meta-appointments') === 'on';
+  // Internal Webflow/Brevo correlation. This switch does not change what the Pixel sends.
+  const identify = entry?.getAttribute('data-tdb-enquiry-id') === 'internal';
+  const attempts = new WeakMap();
+  function occurrence(form) {
+    if (!identify || typeof window.crypto?.randomUUID !== 'function') return;
+    const key = 'tdb_enquiry_event_id';
+    const fields = Array.from(form.elements).filter(
+      (f) => f.name === key || f.getAttribute('data-name') === key,
+    );
+    if (fields.length && (fields.length !== 1 || fields[0] !== attempts.get(form)?.field)) return;
+    const previous = attempts.get(form);
+    if (previous && !previous.done && fields[0] === previous.field) {
+      previous.field.value = previous.id;
+      return previous;
+    }
+    const field = fields[0] || document.createElement('input');
+    const id = window.crypto.randomUUID();
+    field.type = 'hidden';
+    field.name = key;
+    field.setAttribute('data-name', key);
+    field.value = id;
+    if (!fields.length) form.appendChild(field);
+    const attempt = { id, field, done: false };
+    attempts.set(form, attempt);
+    return attempt;
+  }
   // Existing component ownership covers both native forms and a newly mounted drawer.
   const vip = '[data-tdb-vip-form],[data-tdb-vip-native]';
   const started = new WeakSet();
@@ -143,13 +169,14 @@
       try {
         const form = event.target,
           $ = window.jQuery;
-        if (
-          !form.closest?.(vip) ||
-          !form.closest('.w-form') ||
-          form.getAttribute('action') ||
-          !$?.fn?.on
-        )
-          return;
+        if (!form.closest?.(vip) || !form.closest('.w-form') || form.getAttribute('action')) return;
+        let attempt;
+        try {
+          attempt = occurrence(form);
+        } catch {
+          /* A failed identifier must never block the form. */
+        }
+        if (!$?.fn?.on) return;
         const doc = $(document),
           page = location.href,
           visit = navigation;
@@ -193,6 +220,8 @@
             consumed = true;
             try {
               if (result?.code !== 200 || visit !== navigation) return;
+              if (attempt?.done) return;
+              if (attempt) attempt.done = true;
               started.delete(form);
               // No detail, form reference, storage, cookie or network request.
               window.dispatchEvent(new Event(name));
