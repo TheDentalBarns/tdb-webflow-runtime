@@ -663,10 +663,10 @@
         "src/startup/smooth-scroll.js",
         "src/startup/start.js"
       ],
-      "sha256": "6b2bccfa3b59022b9c5cd6b15c0bef5ef13bb3b36ece4c6c06ebb22548c0612f",
-      "raw": 20745,
-      "gzip": 7653,
-      "brotli": 6857
+      "sha256": "4484fdf6130b076ee7e55f42ffdd6d06a068254fd767a88ad1aac6ef3dfa33bb",
+      "raw": 20779,
+      "gzip": 7663,
+      "brotli": 6874
     },
     "dist/tdb-ticker.js": {
       "sources": [

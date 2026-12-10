@@ -123,3 +123,34 @@ test('changes to the cookie choice or deferred replay never promote an internal 
   y.set(false);
   assert.deepEqual(y.submit().internal, [y.w.navigator.userAgent]);
 });
+for (const layout of ['inline', 'drawer']) {
+  for (const choice of ['accept_all', 'essential_only', 'vip_without_optional_cookies']) {
+    test('fresh VIP submission sharing: ' + layout + ' / ' + choice, (t) => {
+      const x = fixture(t, { layout, targeting: choice === 'accept_all', mode: 'vip-submit' });
+      const calls = [];
+      x.w.fbq = (...args) => calls.push(args);
+      x.ticks.forEach((tick) => tick.dispatchEvent(new x.w.Event('change', { bubbles:true })));
+      assert.equal(x.seen.length, 0);
+      assert.equal(x.form.querySelector('[name=tdb_client_user_agent]'), null);
+      assert.deepEqual(calls, []);
+      const before = x.d.cookie;
+      const sent = x.submit();
+      assert.deepEqual(sent.external, [x.w.navigator.userAgent]);
+      assert.deepEqual(sent.internal, []);
+      assert.match(sent.id, /^[a-f0-9-]{36}$/);
+      assert.equal(x.d.cookie, before);
+      assert.deepEqual(calls, []);
+    });
+  }
+}
+test('VIP submit mode requires a valid native submission and both actual ticks', (t) => {
+  for (const options of [{}, { bind:false }, { enableId:false }]) {
+    const x = fixture(t, { ...options, mode:'vip-submit' });
+    for (const tick of x.ticks) {
+      tick.checked = false;
+      assert.deepEqual(x.submit().external, []);
+      tick.checked = true;
+    }
+    if (Object.keys(options).length) assert.deepEqual(x.submit().external, []);
+  }
+});

@@ -3,20 +3,23 @@
 (() => {
   'use strict';
   const mode = document.currentScript?.getAttribute('data-tdb-brevo-browser');
+  // In this release the VIP enquiry itself has a separate, required sharing choice.
+  // It has no effect until a valid native form is submitted with both boxes checked.
+  const submitSharing = mode === 'vip-submit';
   const stage = location.hostname === 'dentalbarns.webflow.io';
   const live = ['www.thedentalbarns.co.uk', 'thedentalbarns.co.uk'].includes(location.hostname);
   if (
     location.protocol !== 'https:' ||
     window.top !== window ||
-    !((mode === 'on' && (stage || live)) || (mode === 'staging' && stage)) ||
+    !(((mode === 'on' || submitSharing) && (stage || live)) || (mode === 'staging' && stage)) ||
     window.__tdbBrevoEnquiryBrowser
   )
     return;
   window.__tdbBrevoEnquiryBrowser = true;
   const observed = new WeakSet();
   const owned = new WeakMap();
-  // Only the existing targeting-permitted field can be mapped as a CAPI
-  // parameter. The other field is internal to the Brevo enquiry.
+  // Older page configurations retain their own field meanings. An old internal
+  // field is never used as an advertising identifier by the receiver.
   const measurementField = 'tdb_client_user_agent';
   const enquiryField = 'tdb_enquiry_user_agent';
   function vip(form) {
@@ -61,16 +64,18 @@
         )
       )
         return;
-      let fieldName = enquiryField;
-      try {
-        if (
-          typeof window.TDBConsent?.subscribe === 'function' &&
-          window.TDBConsent.allows('targeting') === true &&
-          window.TDBFormsLoader?.permitsReplay?.(f) !== false
-        )
-          fieldName = measurementField;
-      } catch {
-        /* An unknown targeting choice keeps the browser detail internal. */
+      let fieldName = submitSharing ? measurementField : enquiryField;
+      if (!submitSharing) {
+        try {
+          if (
+            typeof window.TDBConsent?.subscribe === 'function' &&
+            window.TDBConsent.allows('targeting') === true &&
+            window.TDBFormsLoader?.permitsReplay?.(f) !== false
+          )
+            fieldName = measurementField;
+        } catch {
+          /* Legacy behaviour for older page configurations. */
+        }
       }
       const ua = navigator.userAgent;
       if (typeof ua !== 'string' || !/^[\x20-\x7e]{1,512}$/.test(ua) || /@|:\/\//.test(ua)) return;

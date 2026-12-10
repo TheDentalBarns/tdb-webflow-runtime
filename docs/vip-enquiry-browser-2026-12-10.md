@@ -1,5 +1,11 @@
 # VIP enquiry browser information
 
+## Per-submission mode in 2.3.4
+
+The starter supports `data-tdb-brevo-browser="vip-submit"` for the shared VIP form and drawer. In that mode, submitting a valid native VIP form with the two required choices checked includes the original browser user agent in `tdb_client_user_agent`. The page's cookie preferences continue to control the browser Pixel. Choosing Essential Only or Join VIP without optional cookies does not start any advertising script through this module. Checking a box also makes no request. Webflow submits the enquiry in its usual way and the existing Zap only emits the Brevo enquiry event after the contact step succeeds.
+
+The Brevo event uses the same random occurrence ID as the website completion. No email, browser identifier, treatment, form answer or page URL is added to the browser Pixel event. The server can use the hashed email and the original browser user agent from a new completed enquiry. Older internal-only fields are never reclassified or replayed. The settings below describe older page configurations. Retain their behaviour for rollback.
+
 The sitewide starter owns the Webflow enquiry ID and the optional browser-information field. The build places `src/forms/enquiry-browser.js` directly after `src/forms/appointment-request.js` in `dist/tdb-start.min.js`. Keep `data-tdb-brevo-browser="on"` on the external starter tag wherever this feature is enabled. There is no additional script request or host to configure. The starter is deferred and operates on embedded forms and drawers created later during the visit.
 
 Webflow still owns validation, transport and the confirmation message. On a valid native VIP submission with both required ticks and the existing enquiry ID, the module supplies the original browser string to Webflow just before serialisation. Zapier passes the same property to the existing Brevo enquiry event. A targeting-eligible submission uses `client_user_agent`. Essential Only, an unknown decision or an ineligible deferred replay uses `enquiry_user_agent` for the practice's internal enquiry. Neither property is permission to send advertising data. There is no third-party request in this module. Page views, checkbox changes, failed client validation and unrelated forms do not create appointment events.
