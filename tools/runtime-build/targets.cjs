@@ -3,6 +3,7 @@ module.exports = {
   'dist/tdb-start.min.js': [
     'src/startup/release.js',
     'src/forms/appointment-request.js',
+    'src/forms/enquiry-browser.js',
     'src/shared/motion-policy.js',
     'src/shared/motion-profile.js',
     'src/shared/modules.js',

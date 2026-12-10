@@ -653,6 +653,7 @@
       "sources": [
         "src/startup/release.js",
         "src/forms/appointment-request.js",
+        "src/forms/enquiry-browser.js",
         "src/shared/motion-policy.js",
         "src/shared/motion-profile.js",
         "src/shared/modules.js",
@@ -662,10 +663,10 @@
         "src/startup/smooth-scroll.js",
         "src/startup/start.js"
       ],
-      "sha256": "30ba67d829df570e17d491753835f917eb164403e1769ebf713cad700fdec153",
-      "raw": 18954,
-      "gzip": 7120,
-      "brotli": 6371
+      "sha256": "6b2bccfa3b59022b9c5cd6b15c0bef5ef13bb3b36ece4c6c06ebb22548c0612f",
+      "raw": 20745,
+      "gzip": 7653,
+      "brotli": 6857
     },
     "dist/tdb-ticker.js": {
       "sources": [
@@ -773,10 +774,10 @@
       "sources": [
         "src/vip-drawer/content.js"
       ],
-      "sha256": "6c8bad5635d9413ff8a8b1748068dca37d4c042b3c5b790a3666a8320c9cee2b",
-      "raw": 7889,
-      "gzip": 2811,
-      "brotli": 2279
+      "sha256": "c5322b370a95f8b2b5ce941dae85525826efd02c71409cce876b26e66cbcf939",
+      "raw": 7911,
+      "gzip": 2825,
+      "brotli": 2287
     },
     "dist/tdb-vip-drawer.js": {
       "sources": [
