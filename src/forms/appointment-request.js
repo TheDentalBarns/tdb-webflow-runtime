@@ -10,8 +10,9 @@
   const endpoint = 'https://webflow.com/api/v1/form/' + document.documentElement.dataset.wfSite;
   const entry = document.currentScript;
   const share = entry?.getAttribute('data-tdb-meta-appointments') === 'on';
-  // Internal Webflow/Brevo correlation. This switch does not change what the Pixel sends.
+  // Webflow/Brevo keep the enquiry identifier even when advertising is declined.
   const identify = entry?.getAttribute('data-tdb-enquiry-id') === 'internal';
+  const shareId = entry?.getAttribute('data-tdb-meta-event-id') === 'enquiry';
   const attempts = new WeakMap();
   function occurrence(form) {
     if (!identify || typeof window.crypto?.randomUUID !== 'function') return;
@@ -123,7 +124,7 @@
       )
     );
   }
-  function forward(kind, ticket) {
+  function forward(kind, ticket, eventID) {
     if (!share || !ticket || ticket !== permission() || !shareableContext()) return;
     const fbq = window.fbq;
     if (typeof fbq?.callMethod !== 'function') return;
@@ -147,7 +148,8 @@
       )
     )
       return;
-    fbq('trackSingleCustom', pixel, kind);
+    if (shareId && eventID && kind === name) fbq('trackSingleCustom', pixel, kind, {}, { eventID });
+    else fbq('trackSingleCustom', pixel, kind);
   }
   function permission() {
     const c = window.TDBConsent;
@@ -225,7 +227,7 @@
               started.delete(form);
               // No detail, form reference, storage, cookie or network request.
               window.dispatchEvent(new Event(name));
-              if (page === location.href) forward(name, ticket);
+              if (page === location.href) forward(name, ticket, attempt?.id);
             } catch {
               /* Let Webflow and its other completion callbacks continue. */
             }

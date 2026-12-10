@@ -18,6 +18,7 @@ function fixture({
   sdk = 'ready',
   duplicate = false,
   identify = false,
+  shareId = false,
   label = 'Reserve my place',
 } = {}) {
   const dom = new JSDOM(
@@ -71,6 +72,7 @@ function fixture({
     const s = d.createElement('script');
     if (approved) s.setAttribute('data-tdb-meta-appointments', 'on');
     if (identify) s.setAttribute('data-tdb-enquiry-id', 'internal');
+    if (shareId) s.setAttribute('data-tdb-meta-event-id', 'enquiry');
     Object.defineProperty(d, 'currentScript', { configurable: true, value: s });
     w.eval(source);
   }
@@ -339,6 +341,35 @@ run('URL change while the request is in flight holds the ad call', {}, (x) => {
 });
 const occurrenceKey = 'tdb_enquiry_event_id';
 const occurrenceOf = (f) => f.elements.namedItem(occurrenceKey)?.value;
+for (const kind of ['embedded', 'drawer']) {
+  run(
+    'successful ' + kind + ' shares its random enquiry ID only with the permitted completion',
+    { identify: true, shareId: true },
+    (x) => {
+      const f = x[kind];
+      x.submit(f);
+      const id = occurrenceOf(f);
+      x.resolve();
+      assert.deepEqual(JSON.parse(JSON.stringify(x.calls)), [[...expected, {}, { eventID: id }]]);
+      assert.match(id, /^[a-f0-9-]{36}$/);
+      x.submit(f);
+      const next = occurrenceOf(f);
+      x.resolve(1);
+      assert.notEqual(next, id);
+      assert.equal(x.calls[1][4].eventID, next);
+    },
+  );
+}
+run(
+  'the shared ID cannot override advertising refusal',
+  { identify: true, shareId: true, choice: 'reject' },
+  (x) => {
+    x.submit();
+    x.resolve();
+    assert.ok(occurrenceOf(x.embedded));
+    assert.equal(x.calls.length, 0);
+  },
+);
 for (const kind of ['embedded', 'drawer']) {
   run(
     'one internal ID for retries and a new ID for a returning enquiry in ' + kind,
