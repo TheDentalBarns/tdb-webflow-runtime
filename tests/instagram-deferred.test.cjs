@@ -137,6 +137,27 @@ test('Practice feed uses the shared renderer with its own accessible labels; oth
  await bad.prepare();assert.equal(bf.requests.length,0);assert.equal(bad.mounts(),0);bad.close();
 });
 
+test('patient slides sharing the practice profile keep their own photo and blank metrics', async () => {
+ const profile = 'https://www.instagram.com/thedentalbarns/';
+ for (const patient of [true, false]) {
+  const e = setup(), f = useFeed(e);
+  if (patient) {
+   e.holder.setAttribute('data-tdb-ig-placeholder', 'happy-patients');
+   e.holder.setAttribute('data-tdb-ig-feed', '/tdb-content/v1/instagram-patients.json');
+  }
+  for (const post of f.payload.posts.slice(1)) Object.assign(post, {url: profile, likes: null});
+  await e.prepare();
+  assert.equal(e.mounts(), patient ? 1 : 0);
+  if (patient) {
+   const slides = [...e.holder.querySelectorAll('[data-ig-slide]')];
+   assert.deepEqual(slides.map(s => s.getAttribute('data-ig-record-url')), f.payload.posts.map(p => p.url));
+   assert.deepEqual(slides.map(s => s.querySelector('.ig-native_photo').getAttribute('data-ig-src')), f.payload.posts.map(p => p.image.src));
+   assert.equal(slides[1].getAttribute('data-ig-record-likes'), '');
+  }
+  e.close();
+ }
+});
+
 test('entry photos decode while code and styles are pending; reveal still waits for all',async()=>{
  let releaseAssets;const e=setup({gate:new Promise(r=>releaseAssets=r)}),f=useFeed(e);
  let dependencies=0,preparedOption;

@@ -87,7 +87,7 @@
         const value = (name) =>
           (record.getAttribute('data-ig-record-' + name) ?? field(name)?.textContent ?? '').trim();
         const image = record.querySelector('.ig-native_photo');
-        const source = image?.getAttribute('src') || image?.getAttribute('data-ig-src');
+        const source = image?.getAttribute('data-ig-src') || image?.getAttribute('src');
         const url = (
           record.getAttribute('data-ig-record-url') ??
           field('url')?.getAttribute('href') ??
@@ -101,12 +101,20 @@
         }
         // Keep the authored list intact if a CMS item is incomplete. Silently
         // dropping it would make the card order and stationary details disagree.
-        const identity = parsed.pathname.replace(/\/+$/, '') || '/';
+        const path = parsed.pathname.replace(/\/+$/, '') || '/';
+        const patientGallery = root.getAttribute('data-tdb-ig-native') === 'happy-patients';
+        const profile =
+          patientGallery &&
+          path === '/thedentalbarns' &&
+          parsed.protocol === 'https:' &&
+          !parsed.port;
+        const identity = profile && source ? new URL(source, location.href).pathname : path;
         if (
           !['www.instagram.com', 'instagram.com'].includes(parsed.hostname) ||
           !/^https?:$/.test(parsed.protocol) ||
           parsed.username ||
           parsed.password ||
+          (patientGallery && !profile && !/^\/(p|reel|tv)\/[\w-]+$/.test(path)) ||
           seen.has(identity) ||
           !source
         )
@@ -119,7 +127,8 @@
         };
         return {
           slide,
-          url,
+          url: profile ? 'https://www.instagram.com/thedentalbarns/' : url,
+          profile,
           date: value('date'),
           mediaType: value('media-type'),
           likes: metric('likes'),
@@ -147,7 +156,10 @@
     text('[data-ig-date]', Number.isFinite(timestamp) ? dateFormat.format(timestamp) : '');
     root
       .querySelectorAll('[data-ig-post-link],[data-ig-action="likes"],[data-ig-action="comments"]')
-      .forEach((link) => (link.href = post.url));
+      .forEach((link) => {
+        link.href = post.url;
+        if (post.profile) link.setAttribute('aria-label', 'Visit The Dental Barns on Instagram');
+      });
     ['likes', 'comments', 'shares'].forEach((key) =>
       text(
         '[data-ig-metric="' + key + '"]',
@@ -485,6 +497,12 @@
         activePost = posts[index];
         root.querySelectorAll('[data-ig-post-link]').forEach((link) => {
           link.href = activePost.url;
+          link.setAttribute(
+            'aria-label',
+            activePost.profile
+              ? 'Visit The Dental Barns on Instagram'
+              : 'View this post on Instagram',
+          );
         });
         metrics.forEach((metric) => {
           const n = activePost[metric.key],
@@ -493,9 +511,14 @@
             known && hasMetric(metric.previous) ? (n < metric.previous ? -1 : 1) : direction;
           metric.roll?.update(known ? numberFormat.format(n) : '', sign, shown);
           metric.previous = n;
+          const actionLabel = activePost.profile
+            ? metric.key === 'shares'
+              ? 'Share The Dental Barns Instagram profile'
+              : 'Visit The Dental Barns on Instagram'
+            : metric.label;
           metric.node?.setAttribute(
             'aria-label',
-            (known ? n + ' ' + metric.key + '. ' : '') + metric.label,
+            (known ? n + ' ' + metric.key + '. ' : '') + actionLabel,
           );
           if (metric.node && metric.key !== 'shares') metric.node.href = activePost.url;
         });
@@ -547,14 +570,16 @@
           else if (navigator.clipboard?.writeText) {
             await navigator.clipboard.writeText(activePost.url);
             if (notice && !disposed) {
-              notice.textContent = 'Post link copied';
+              notice.textContent = activePost.profile ? 'Profile link copied' : 'Post link copied';
               clearTimeout(noticeTimer);
               noticeTimer = setTimeout(() => (notice.textContent = ''), 2500);
             }
           } else window.open(activePost.url, '_blank', 'noopener,noreferrer');
         } catch (error) {
           if (error.name !== 'AbortError' && notice && !disposed)
-            notice.textContent = 'Use the Instagram icon to open and share this post.';
+            notice.textContent = activePost.profile
+              ? 'Use the Instagram icon to open and share the profile.'
+              : 'Use the Instagram icon to open and share this post.';
         } finally {
           sharing = false;
         }

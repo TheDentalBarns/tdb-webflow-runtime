@@ -236,10 +236,10 @@
       "sources": [
         "src/instagram/deferred.js"
       ],
-      "sha256": "e02474c7d19160f234da034ff0e3f0159ded5461c623c1f06b0bd85f735659d1",
-      "raw": 12354,
-      "gzip": 3966,
-      "brotli": 3411
+      "sha256": "7e97671aaa121aebfd8427e6fc9d0b7b71a43c1fed51a7565a64a41fb411aaad",
+      "raw": 12401,
+      "gzip": 3991,
+      "brotli": 3432
     },
     "dist/tdb-instagram-feed.js": {
       "sources": [
@@ -257,10 +257,10 @@
       "sources": [
         "src/instagram/native.js"
       ],
-      "sha256": "c2d19e349a9ad9e1926b5d2a9d3682331990730ffad09042ff8572879ca1a82a",
-      "raw": 15012,
-      "gzip": 5514,
-      "brotli": 4898
+      "sha256": "d507296b6903e868425d611d466adc364306f9f6696631ccf6bf7c1f2c1ba356",
+      "raw": 15674,
+      "gzip": 5726,
+      "brotli": 5090
     },
     "dist/tdb-journey.js": {
       "sources": [

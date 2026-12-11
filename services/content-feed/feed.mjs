@@ -42,7 +42,8 @@ function text(value, max = 2000) {
   if (typeof value !== 'string' || value.length > max) fail();
   return value.trim();
 }
-function safeURL(value, kind) {
+const patientProfile = 'https://www.instagram.com/thedentalbarns/';
+function safeURL(value, kind, allowPatientProfile = false) {
   let url;
   try {
     url = new URL(value);
@@ -51,11 +52,9 @@ function safeURL(value, kind) {
   }
   if (url.protocol !== 'https:' || url.username || url.password || url.port) fail();
   if (kind === 'post') {
-    if (
-      !['instagram.com', 'www.instagram.com'].includes(url.hostname) ||
-      !/^\/(?:p|reel|tv)\/[\w-]+\/?$/.test(url.pathname)
-    )
-      fail();
+    if (!['instagram.com', 'www.instagram.com'].includes(url.hostname)) fail();
+    if (allowPatientProfile && /^\/thedentalbarns\/?$/.test(url.pathname)) return patientProfile;
+    if (!/^\/(?:p|reel|tv)\/[\w-]+\/?$/.test(url.pathname)) fail();
     return 'https://www.instagram.com' + url.pathname.replace(/\/?$/, '/');
   }
   if (
@@ -111,13 +110,15 @@ export function projectInstagram(items, category = CATEGORY) {
   const seen = new Set();
   return selected.slice(0, 20).map((item) => {
     const f = item.fieldData;
-    const url = safeURL(f['instagram-link'], 'post');
-    if (seen.has(url)) fail();
-    seen.add(url);
+    const url = safeURL(f['instagram-link'], 'post', category === PATIENTS_CATEGORY);
+    const image = safeURL(f.image?.url, 'image');
+    const identity = url === patientProfile ? new URL(image).pathname : url;
+    if (seen.has(identity)) fail();
+    seen.add(identity);
     return {
       url,
       image: {
-        src: safeURL(f.image?.url, 'image'),
+        src: image,
         alt: text(f['alt-text'] || f.image?.alt || f.name),
       },
       date: date(f.date),

@@ -114,14 +114,16 @@
     for (const post of payload.posts) {
       const link = new URL(post.url),
         image = new URL(post.image?.src);
-      const identity = link.pathname.replace(/\/+$/, '');
+      const path = link.pathname.replace(/\/$/, '');
+      const profile = patients && path === '/thedentalbarns';
+      const identity = profile ? image.pathname : path;
       if (
         link.protocol !== 'https:' ||
         !['instagram.com', 'www.instagram.com'].includes(link.hostname) ||
         link.username ||
         link.password ||
         link.port ||
-        !/^\/(p|reel|tv)\/[\w-]+$/.test(identity) ||
+        !(profile || /^\/(p|reel|tv)\/[\w-]+$/.test(path)) ||
         seen.has(identity) ||
         image.protocol !== 'https:' ||
         image.hostname !== 'cdn.prod.website-files.com' ||

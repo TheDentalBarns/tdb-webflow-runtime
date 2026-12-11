@@ -197,6 +197,27 @@ test('Patient feed reuses Media Gallery while excluding drafts and other categor
   assert.deepEqual(result.posts.map(p=>p.url),['https://www.instagram.com/p/patient/']);
   assert.deepEqual([...saved.keys()],['instagram:patients:v1']);
 });
+test('patient profile links are separate by photo and can be replaced one at a time', () => {
+  const profile = 'https://www.instagram.com/thedentalbarns/';
+  const rows = [10, 11].map(order => item(String(order), {
+    categories: [PATIENTS_CATEGORY, CATEGORY], 'display-order': order,
+    'instagram-link': profile, 'instagram-likes': null,
+    image: {url: IMAGE.replace('example', 'portrait-' + order)},
+  }));
+  const project = () => projectInstagram(rows, PATIENTS_CATEGORY);
+  assert.deepEqual(project().map(p => [p.url, p.likes, p.comments, p.shares]),
+    [[profile, null, null, null], [profile, null, null, null]]);
+  assert.throws(() => projectInstagram(rows, CATEGORY));
+  const post = 'https://www.instagram.com/p/PublishedPortrait/';
+  rows[0].fieldData['instagram-link'] = post;
+  assert.deepEqual(project().map(p => p.url), [post, profile]);
+  rows[0].fieldData['instagram-link'] = 'https://www.instagram.com/another-account/';
+  assert.throws(project);
+  rows[0].fieldData['instagram-link'] = profile;
+  rows[1].fieldData.image.url = rows[0].fieldData.image.url + '?size=large';
+  assert.throws(project);
+});
+
 test('Practice feed projects the latest eligible posts and never shares the Awards cache', async () => {
   const practice = Array.from({ length: 22 }, (_, i) => item('practice' + i, {
     categories: [PRACTICE_CATEGORY], 'display-order': 0,

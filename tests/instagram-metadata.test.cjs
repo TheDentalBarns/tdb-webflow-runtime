@@ -10,7 +10,7 @@ const fixtures = require('./fixtures/instagram-native-metadata.json');
 
 // Supply only the DOM reads the record parser consumes. These are contract
 // tests using published CMS data, not layout or browser emulation tests.
-function rootFor(records, mode) {
+function rootFor(records, mode, gallery = 'awards') {
   const slides = records.map(record => ({
     matches: () => true,
     getAttribute: name => mode === 'legacy' ? null : record.attributes[name] ?? null,
@@ -22,7 +22,7 @@ function rootFor(records, mode) {
       };
     }
   }));
-  return {querySelector:() => ({querySelector:() => ({children:slides})})};
+  return {getAttribute:() => gallery, querySelector:() => ({querySelector:() => ({children:slides})})};
 }
 const values = posts => posts.map(({slide,...data}) => data);
 
@@ -55,6 +55,19 @@ test('empty or invalid primary URLs remain errors instead of stale fallback', ()
 });
 test('duplicate post URLs are still rejected', () => {
   assert.throws(()=>readPosts(rootFor([fixtures[0],fixtures[0]],'attributes')),/unique post link/);
+});
+
+test('distinct patient photos can open the same profile until their post URLs are added', () => {
+  const records = structuredClone(fixtures.slice(0, 2));
+  const profile = 'https://www.instagram.com/thedentalbarns/';
+  for (const entry of records) entry.attributes['data-ig-record-url'] = profile;
+  const read = () => readPosts(rootFor(records, 'attributes', 'happy-patients'));
+  assert.deepEqual(read().map(p => [p.url, p.profile]), [[profile, true], [profile, true]]);
+  assert.throws(() => readPosts(rootFor(records, 'attributes')), /unique post link/);
+  records[0].attributes['data-ig-record-url'] = fixtures[0].attributes['data-ig-record-url'];
+  assert.deepEqual(read().map(p => p.profile), [false, true]);
+  records[0].attributes['data-ig-record-url'] = 'https://www.instagram.com/another-account/';
+  assert.throws(read, /CMS item/);
 });
 
 test('CMS metadata attributes cannot match the stationary display selectors', () => {
