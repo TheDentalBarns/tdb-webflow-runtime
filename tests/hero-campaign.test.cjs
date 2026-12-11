@@ -535,6 +535,36 @@ for(const file of ['src/components/hero-campaign.js','dist/tdb-hero-campaign.js'
     assert.equal(e.campaignCopy.getAttribute('style'),'color:white');
     e.dom.window.close();
   });
+  test(`${file}: iPhone keeps the awards copy in document space from finger tracking through landing`,()=>{
+    const e=setup(file,{width:390,coarse:true});
+    Object.defineProperty(e.w.navigator,'userAgent',{value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15'});
+    let now=0;
+    Object.defineProperty(e.w.performance,'now',{value:()=>now});
+    const c=compositor(e),owner=e.w.TDBCampaignHero.mount(e.root);
+    e.flush();
+    mobileTouch(e,'touchstart',600);
+    now=90;mobileTouch(e,'touchmove',440);e.flush(now);
+    assert.equal(e.w.scrollY,160);
+    assert.equal(e.panel.style.transform,'');
+    mobileTouch(e,'touchend');e.flush(now);
+    assert.equal(e.w.scrollY,160,'release starts at the position under the finger');
+    now=300;e.flush(now);
+    assert.ok(e.w.scrollY>160&&e.w.scrollY<800);
+    assert.ok(Math.abs(parseFloat(e.campaignCopy.style.translate.split(' ')[1])-(800-e.w.scrollY)*.25)<.001);
+    e.links[0].click();
+    now=590;e.flush(now);e.flush(now);
+    assert.equal(e.w.scrollY,800);assert.equal(e.campaignCopy.style.translate,'0 0px');
+    assert.equal(owner.status().active,1);
+    e.links[0].click();now=1090;e.flush(now);e.flush(now);
+    assert.equal(e.w.scrollY,0);
+    e.links[1].click();now=1340;e.flush(now);
+    assert.ok(e.w.scrollY>0&&e.w.scrollY<800,'rail taps use a continuous native slide too');
+    now=1590;e.flush(now);e.flush(now);
+    assert.equal(e.w.scrollY,800);
+    assert.equal(c.animations.length,0,'there is no detached foreground animation to release');
+    assert.equal(e.queue.size,0);
+    owner.destroy();e.dom.window.close();
+  });
   test(`${file}: a native mobile slide reuses geometry and paints copy in the same frame`,()=>{
     const e=setup(file,{width:390,coarse:true,profile:true});
     delete e.w.lenis;

@@ -1,4 +1,4 @@
-/* Seasonal hero v1.2.2. Native content, bounded gestures and local compositor motion. */
+/* Seasonal hero v1.2.3. Native content and bounded chapter gestures. */
 (() => {
   'use strict';
   if (window.TDBCampaignHero) return;
@@ -25,6 +25,12 @@
     const copy = copyWrapper?.querySelector('.hero-vimeo_content') || copyWrapper;
     if (!panel || !opening || !copy) return null;
     const campaignCopy = panel.querySelector('.tdb-campaign-copy');
+    // iOS drops the incoming text layer when a full-screen panel transform is
+    // traded for a viewport-sized scroll. Keep the chapter in document space
+    // there, using the same frame and easing as the existing native slide.
+    const nativeTouchScroll =
+      /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const openingControls = opening.querySelector('[data-vimeo-controls-layer]');
     const campaignControls = panel.querySelector('[data-vimeo-controls-layer]');
     const campaignVideo = panel.querySelector('[data-vimeo-hero-shell]');
@@ -134,8 +140,9 @@
       return () => {
         // Native scrolling and its foreground use one shared frame. Keeping a
         // second rAF loop made the copy/pills trail the media by a frame.
-        if (slide) window.scrollTo({ top: scroll, behavior: 'instant' });
-        if (previewScroll !== null)
+        if (slide || (previewScroll !== null && nativeTouchScroll)) {
+          if (scroll !== frame.scroll) window.scrollTo({ top: scroll, behavior: 'instant' });
+        } else if (previewScroll !== null)
           style(panel, 'transform', `translate3d(0,${frame.scroll - previewScroll}px,0)`);
         progress = travelled;
         syncNav(scroll, box);
@@ -239,7 +246,10 @@
       return 0.3 * t * (1 - t) * (1 - t) + 3 * t * t * (1 - t) + t * t * t;
     };
     const carouselAvailable = () =>
-      (touchViewport() || innerWidth < 992) && !window.lenis?.scrollTo && !!panel.animate;
+      !nativeTouchScroll &&
+      (touchViewport() || innerWidth < 992) &&
+      !window.lenis?.scrollTo &&
+      !!panel.animate;
     function restorePanel() {
       if (panelTransform) panel.style.transform = panelTransform;
       else panel.style.removeProperty('transform');
@@ -468,7 +478,7 @@
         // Native smooth-scroll has a browser-chosen duration. Phones use a
         // finite animation with the same duration and easing as this Lenis slide.
         nativeSlide = {
-          from: window.scrollY,
+          from: visualFrom,
           started: performance.now(),
           milliseconds: slideDuration(),
           ease: mobile() ? mobileEase : slideEase,
@@ -706,9 +716,8 @@
       if (target) {
         consume();
         if (!touch.axis) return;
-        // Touch follows the panel locally, like a vertical carousel. The page
-        // stays at its chapter anchor until the released slide has landed.
-        if (carouselAvailable()) {
+        // Follow the finger in the same coordinate space as the release.
+        if (carouselAvailable() || (nativeTouchScroll && !window.lenis?.scrollTo)) {
           const box = measure();
           previewScroll = Math.max(box.start, Math.min(box.end, touch.scroll + dy));
           schedule();
@@ -718,6 +727,7 @@
       // The second hero releases a forward swipe to native page scrolling.
       // Returning from the body still lands on the second chapter first.
       if (previewScroll !== null) {
+        if (nativeTouchScroll) window.scrollTo({ top: touch.scroll, behavior: 'instant' });
         cancelCarousel();
         schedule();
       }
@@ -869,7 +879,7 @@
           return;
         event.preventDefault();
         event.stopPropagation();
-        if (carousel) return;
+        if (carousel || (nativeTouchScroll && nativeSlide)) return;
         warmCampaign();
         const target = index === 0 ? root : panel;
         const top = window.scrollY + target.getBoundingClientRect().top;
@@ -949,5 +959,5 @@
     return api;
   }
 
-  window.TDBCampaignHero = Object.freeze({ version: '1.2.2', mount: campaignHero });
+  window.TDBCampaignHero = Object.freeze({ version: '1.2.3', mount: campaignHero });
 })();
