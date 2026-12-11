@@ -19,7 +19,7 @@ function fixture({
   resumeResolvesSuspended = false,
   firstTouchBlocked = false,
   startFails = false,
-  delayedDecode = false,
+  delayedPlayback = false,
   url = 'https://dentalbarns.webflow.io/',
   code = source,
 } = {}) {
@@ -56,18 +56,18 @@ function fixture({
     w.clearTimeout = (id) => timers.delete(id);
   }
   const calls = {
-    fetch: 0,
+    requests: 0,
     module: 0,
     context: 0,
     resume: 0,
-    decode: 0,
+    firstChunks: 0,
     close: 0,
     voices: [],
     animations: [],
     playbackEvents: [],
   };
-  const downloads = [];
-  let intersect, finishModule, resumeAudio, decodeAudio;
+  const firstBytes = [];
+  let intersect, finishModule, resumeAudio, allowPlayback;
   const audioReady = new Promise(
     (resolve) =>
       (resumeAudio = () => {
@@ -76,7 +76,7 @@ function fixture({
         resolve();
       }),
   );
-  const decoded = new Promise((resolve) => (decodeAudio = () => resolve({ duration: 20 })));
+  const playable = new Promise((resolve) => (allowPlayback = () => resolve()));
   w.IntersectionObserver = class {
     constructor(cb, options) {
       intersect = cb;
@@ -99,15 +99,57 @@ function fixture({
       });
     },
   };
-  w.fetch = () => {
-    calls.fetch++;
-    return new Promise((resolve, reject) =>
-      downloads.push(() =>
-        fail
-          ? reject(Error('offline'))
-          : resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(4) }),
-      ),
-    );
+  // A load supplies an initial playable range. There is deliberately no EOF
+  // in this fixture: a whole-file read or decode cannot pass these tests.
+  w.Audio = class extends w.EventTarget {
+    src = '';
+    readyState = 0;
+    error = null;
+    paused = true;
+    offset = 0;
+    sequence = 0;
+    getAttribute(name) { return this[name] || null; }
+    removeAttribute(name) { this[name] = ''; }
+    load() {
+      this.pause();
+      this.readyState = 0;
+      this.error = null;
+      const sequence = ++this.sequence;
+      if (!this.src) return;
+      calls.requests++;
+      this.firstRange = new Promise((resolve, reject) => {
+        firstBytes.push(() => {
+          if (sequence !== this.sequence || this.readyState || this.error) return;
+          if (fail) {
+            this.error = Error('offline');
+            reject(this.error);
+            this.dispatchEvent(new w.Event('error'));
+          } else {
+            this.readyState = 3;
+            calls.firstChunks++;
+            resolve();
+          }
+        });
+      });
+      this.firstRange.catch(() => {});
+    }
+    async play() {
+      const attempt = this.attempt = {};
+      await this.firstRange;
+      if (delayedPlayback) await playable;
+      if (this.attempt !== attempt) throw new w.DOMException('Released', 'AbortError');
+      if (startFails) throw Error('Device refused playback');
+      if (this.paused) this.since = calls.audioContext.currentTime;
+      this.paused = false;
+    }
+    get currentTime() {
+      return this.offset + (this.paused ? 0 : calls.audioContext.currentTime - this.since);
+    }
+    pause() {
+      this.attempt = null;
+      this.offset = this.currentTime;
+      this.paused = true;
+    }
   };
   w.AudioContext = class extends w.EventTarget {
     currentTime = 5;
@@ -130,10 +172,6 @@ function fixture({
       }
       return suspended ? audioReady : Promise.resolve();
     }
-    decodeAudioData() {
-      calls.decode++;
-      return delayedDecode ? decoded : Promise.resolve({ duration: 20 });
-    }
     close() {
       calls.close++;
       this.state = 'closed';
@@ -153,27 +191,20 @@ function fixture({
         },
       };
     }
-    createBufferSource() {
-      const v = {
-        started: 0,
-        stopped: [],
+    createMediaElementSource(media) {
+      // Record when the streamed sound actually acquires/releases an output.
+      let voice;
+      return {
         connect(gain) {
-          this.gain = gain;
-        },
-        disconnect() {},
-        start(when, offset) {
-          if (startFails) throw Error('Device failed during start');
           calls.playbackEvents.push('audio');
-          this.started++;
-          this.offset = offset;
+          voice = { gain, offset: media.currentTime, started: 1, stopped: [] };
+          calls.voices.push(voice);
         },
-        stop(at) {
-          if (startFails) throw new w.DOMException('Source was never started', 'InvalidStateError');
-          this.stopped.push(at);
+        disconnect() {
+          if (voice) voice.stopped.push(media.currentTime);
+          voice = null;
         },
       };
-      calls.voices.push(v);
-      return v;
     }
   };
   w.Element.prototype.animate = function (frames, options) {
@@ -213,9 +244,9 @@ function fixture({
     w,
     calls,
     buttons,
-    downloads,
+    firstBytes,
     resumeAudio,
-    decodeAudio,
+    allowPlayback,
     event,
     advance(ms) {
       const until = now + ms;
@@ -245,7 +276,7 @@ function fixture({
     async play(i = 0, id = 1) {
       event(buttons[i], 'pointerdown', { button: 0, isPrimary: true, pointerId: id });
       await tick();
-      downloads[0]();
+      firstBytes[0]();
       await tick();
     },
     up(i = 0, id = 1) {
@@ -263,7 +294,7 @@ function fixture({
 
 test('proximity primes controller only; setup fetches neither code nor audio', async () => {
   const f = fixture();
-  assert.equal(f.calls.fetch, 0);
+  assert.equal(f.calls.requests, 0);
   assert.equal(f.calls.module, 0);
   assert.equal(f.calls.context, 0);
   assert.equal(f.calls.margin, '600px 0px');
@@ -271,10 +302,10 @@ test('proximity primes controller only; setup fetches neither code nor audio', a
   await f.near();
   await f.near();
   assert.equal(f.calls.module, 1);
-  assert.equal(f.calls.fetch, 0);
+  assert.equal(f.calls.requests, 0);
   assert.equal(f.calls.context, 0);
   await f.down();
-  assert.equal(f.calls.fetch, 1);
+  assert.equal(f.calls.requests, 1);
   assert.equal(f.calls.context, 1);
   f.cleanup();
   const empty = fixture({ empty: true });
@@ -286,16 +317,17 @@ test('cold module unlocks audio in the gesture; early release stays silent', asy
   const f = fixture({ cold: true });
   const pending = f.down();
   assert.equal(f.calls.resume, 1);
+  assert.equal(f.calls.requests, 1, 'first bytes requested synchronously while the controller is cold');
   await pending;
   assert.equal(f.buttons[0].getAttribute('data-tdb-loading'), 'true');
   f.up();
   assert.equal(f.buttons[0].hasAttribute('data-tdb-loading'), false);
   await f.moduleReady();
-  assert.equal(f.calls.fetch, 0);
+  assert.equal(f.calls.requests, 1, 'the original permitted press already requested the stream');
   assert.equal(f.calls.voices.length, 0);
   assert.equal(f.buttons[0].getAttribute('aria-pressed'), 'false');
   await f.down();
-  assert.equal(f.calls.fetch, 1);
+  assert.equal(f.calls.requests, 1);
   f.cleanup();
 });
 
@@ -304,7 +336,7 @@ test('cold module plays when original press is held through its arrival', async 
   await f.down();
   await f.moduleReady();
   assert.equal(f.buttons[0].getAttribute('data-tdb-loading'), 'true');
-  f.downloads[0]();
+  f.firstBytes[0]();
   await tick();
   assert.equal(f.calls.voices[0].started, 1);
   assert.equal(f.buttons[0].hasAttribute('data-tdb-loading'), false);
@@ -316,16 +348,17 @@ test('a hold captured before runtime permission continues through activation and
   await f.down();
   assert.equal(f.calls.resume, 1, 'unlock starts in the original gesture');
   assert.equal(f.calls.module, 0, 'controller stays behind the runtime/consent gate');
-  assert.equal(f.calls.fetch, 0);
+  assert.equal(f.calls.requests, 0);
   assert.equal(f.buttons[0].getAttribute('data-tdb-loading'), 'true');
   f.w.TDBHoldAudioLoader.start();
   f.w.TDBHoldAudioLoader.start();
+  assert.equal(f.calls.requests, 1, 'a still-held press starts buffering as soon as permission opens');
   await tick();
   assert.equal(f.calls.module, 1);
   await f.moduleReady();
-  assert.equal(f.calls.fetch, 1);
+  assert.equal(f.calls.requests, 1);
   assert.equal(f.calls.animations.length, 0, 'original held input waits for the sound');
-  f.downloads[0]();
+  f.firstBytes[0]();
   await tick();
   assert.equal(f.calls.voices[0].started, 1);
   assert.ok(f.calls.animations.length > 0, 'original held input starts visuals with playback');
@@ -343,7 +376,7 @@ for (const ending of ['release', 'destroy']) {
     f.w.TDBHoldAudioLoader.start();
     await tick();
     if (ending === 'release') await f.moduleReady();
-    assert.equal(f.calls.fetch, 0);
+    assert.equal(f.calls.requests, 0);
     assert.equal(f.calls.voices.length, 0);
     assert.equal(f.buttons[0].hasAttribute('data-tdb-loading'), false);
     f.cleanup();
@@ -353,9 +386,9 @@ for (const ending of ['release', 'destroy']) {
 test('a pending audio resume allows downloading but delays all playback visuals', async () => {
   const f = fixture({ suspended: true, visual: true });
   await f.down();
-  assert.equal(f.calls.fetch, 1);
+  assert.equal(f.calls.requests, 1);
   assert.equal(f.calls.animations.length, 0);
-  f.downloads[0]();
+  f.firstBytes[0]();
   await tick();
   assert.equal(f.calls.voices.length, 0, 'audio still waits for browser permission');
   assert.equal(f.calls.animations.length, 0, 'visuals also wait for permission');
@@ -371,7 +404,7 @@ test('a pending audio resume allows downloading but delays all playback visuals'
 test('release while audio resume is pending prevents delayed playback', async () => {
   const f = fixture({ suspended: true, visual: true });
   await f.down();
-  f.downloads[0]();
+  f.firstBytes[0]();
   f.up();
   f.resumeAudio();
   await tick();
@@ -386,7 +419,7 @@ test('a native activation retries the suspended context and continues the same h
   try {
     await f.down();
     await f.moduleReady();
-    f.downloads[0]();
+    f.firstBytes[0]();
     await tick();
     assert.equal(f.calls.animations.length, 0);
     f.event(f.w, 'mousedown');
@@ -403,7 +436,7 @@ test('touch release unlocks silently; the next hold uses the prepared sound', as
   const f = fixture({ visual: true, resumeNeedsGesture: true });
   try {
     await f.down();
-    f.downloads[0]();
+    f.firstBytes[0]();
     await tick();
     f.up();
     await tick();
@@ -411,7 +444,7 @@ test('touch release unlocks silently; the next hold uses the prepared sound', as
     assert.equal(f.calls.animations.length, 0);
     await f.down();
     assert.equal(f.calls.voices[0].started, 1);
-    assert.equal(f.calls.fetch, 1);
+    assert.equal(f.calls.requests, 1);
   } finally {
     f.cleanup();
   }
@@ -428,7 +461,7 @@ test('a stalled pre-runtime hold stops loading and cannot play after a late modu
     f.w.TDBHoldAudioLoader.start();
     await tick();
     await f.moduleReady();
-    assert.equal(f.calls.fetch, 0);
+    assert.equal(f.calls.requests, 0);
     assert.equal(f.calls.animations.length, 0);
   } finally {
     f.cleanup();
@@ -477,16 +510,16 @@ for (const host of ['dentalbarns.webflow.io', 'www.thedentalbarns.com']) {
   });
 }
 
-test('release during audio download stays silent; other cards reuse the buffer', async () => {
+test('release during buffering stays silent; other cards reuse the stream', async () => {
   const f = fixture();
   await f.down();
   f.up();
-  f.downloads[0]();
+  f.firstBytes[0]();
   await tick();
   assert.equal(f.calls.voices.length, 0);
   await f.down(1);
-  assert.equal(f.calls.fetch, 1);
-  assert.equal(f.calls.decode, 1);
+  assert.equal(f.calls.requests, 1);
+  assert.equal(f.calls.firstChunks, 1);
   assert.equal(f.calls.voices[0].started, 1);
   f.up(1);
   assert.deepEqual(f.calls.voices[0].gain.gain.ramps.at(-1), [0, 5, 0.08]);
@@ -497,7 +530,7 @@ test('release during audio download stays silent; other cards reuse the buffer',
 test('shared playhead includes fade tail and resumes on a different card', async () => {
   const f = fixture();
   await f.down();
-  f.downloads[0]();
+  f.firstBytes[0]();
   await tick();
   f.calls.audioContext.currentTime = 8;
   f.up();
@@ -508,14 +541,14 @@ test('shared playhead includes fade tail and resumes on a different card', async
   f.calls.audioContext.currentTime = 40;
   await f.down(2);
   assert.ok(Math.abs(f.calls.voices[1].offset - 3.6) < 0.001);
-  assert.equal(f.calls.fetch, 1);
+  assert.equal(f.calls.requests, 1);
   f.cleanup();
 });
 
 test('repress during fade continues same source and cancels pending stop', async () => {
   const f = fixture();
   await f.down();
-  f.downloads[0]();
+  f.firstBytes[0]();
   await tick();
   f.calls.audioContext.currentTime = 8;
   f.up();
@@ -547,7 +580,7 @@ test('keyboard hold ignores repeats and releases on keyup', async () => {
   f.event(f.buttons[0], 'keydown', { key: ' ', repeat: false });
   f.event(f.buttons[0], 'keydown', { key: ' ', repeat: true });
   await tick();
-  f.downloads[0]();
+  f.firstBytes[0]();
   await tick();
   assert.equal(f.calls.voices.length, 1);
   f.event(f.buttons[0], 'keyup', { key: ' ' });
@@ -574,7 +607,7 @@ for (const reason of [
     } else {
       f.event(['blur', 'pagehide'].includes(reason) ? f.w : f.buttons[0], reason, { pointerId: 1 });
     }
-    f.downloads[0]();
+    f.firstBytes[0]();
     await tick();
     assert.equal(f.calls.voices.length, 0);
     assert.equal(f.w.TDBHoldAudio.status().holding, false);
@@ -588,10 +621,10 @@ for (const reason of [
   });
 }
 
-test('failed fetch resets UI and retries on next hold', async () => {
+test('a media error resets the UI and the next hold retries', async () => {
   const f = fixture({ fail: true });
   await f.down();
-  f.downloads[0]();
+  f.firstBytes[0]();
   await tick();
   assert.equal(f.w.TDBHoldAudio.status().holding, false);
   assert.match(f.buttons[0].title, /unavailable/);
@@ -599,9 +632,9 @@ test('failed fetch resets UI and retries on next hold', async () => {
   f.up();
   f.online();
   await f.down();
-  f.downloads[1]();
+  f.firstBytes[1]();
   await tick();
-  assert.equal(f.calls.fetch, 2);
+  assert.equal(f.calls.requests, 2);
   assert.equal(f.calls.voices[0].started, 1);
   f.cleanup();
 });
@@ -610,11 +643,11 @@ test('destroy prevents late playback and closes shared context once', async () =
   const f = fixture();
   await f.down();
   f.w.TDBHoldAudioLoader.destroy();
-  f.downloads[0]();
+  f.firstBytes[0]();
   await tick();
   await f.down();
   assert.equal(f.calls.voices.length, 0);
-  assert.equal(f.calls.fetch, 1);
+  assert.equal(f.calls.requests, 1);
   assert.equal(f.calls.close, 1);
   assert.ok(f.calls.animations.every((a) => a.cancelled));
   f.cleanup();
@@ -658,7 +691,7 @@ test('nine native words continue across cards, three per ten-second hold', async
 test('release cancels unseen words and preserves the audio fade after a long hold', async () => {
   const f = fixture({ visual: true, clock: true });
   await f.play();
-  f.downloads[0]();
+  f.firstBytes[0]();
   await tick();
   f.advance(1000);
   f.up();
@@ -723,13 +756,13 @@ for (const [label, code] of [
       assert.equal(f.calls.context, 1);
       assert.equal(f.calls.audioContext.state, 'running');
       assert.equal(f.calls.module, 0);
-      assert.equal(f.calls.fetch, 0);
+      assert.equal(f.calls.requests, 0);
       assert.equal(f.calls.voices.length, 0);
       f.w.TDBHoldAudioLoader.start();
       await f.down(0, 1, 'touch');
       f.advance(250);
       assert.equal(f.buttons[0].getAttribute('data-tdb-loading'), 'true', 'download keeps loading feedback');
-      f.downloads[0]();
+      f.firstBytes[0]();
       await tick();
       assert.equal(f.calls.voices[0].started, 1);
       assert.equal(f.buttons[0].hasAttribute('data-tdb-loading'), false);
@@ -743,7 +776,7 @@ for (const [label, code] of [
       const word = f.w.document.querySelector('[data-tdb-audio-words]');
       const head = f.w.document.head.innerHTML;
       await f.down(0, 1, 'touch');
-      f.downloads[0]();
+      f.firstBytes[0]();
       await tick();
       assert.equal(f.calls.voices.length, 0);
       f.advance(250);
@@ -762,7 +795,7 @@ for (const [label, code] of [
       assert.equal(f.buttons[0].hasAttribute('aria-description'), false);
       await f.down(0, 1, 'touch');
       assert.equal(f.calls.voices[0].started, 1);
-      assert.equal(f.calls.fetch, 1);
+      assert.equal(f.calls.requests, 1);
       assert.equal(f.buttons[0].hasAttribute('data-tdb-loading'), false);
       assert.equal(word.textContent, 'HOLD.');
       assert.equal(f.w.document.head.innerHTML, head, 'no CSS or markup is added');
@@ -774,7 +807,7 @@ for (const [label, code] of [
     try {
       await f.down(0, 1, 'touch');
       f.advance(250);
-      f.downloads[0]();
+      f.firstBytes[0]();
       await tick();
       f.event(f.w, 'mousedown');
       await tick();
@@ -795,7 +828,7 @@ for (const [label, code] of [
     try {
       await f.down(0, 1, 'touch');
       f.advance(250);
-      f.downloads[0]();
+      f.firstBytes[0]();
       await tick();
       assert.equal(f.buttons[0].hasAttribute('data-tdb-loading'), false);
       assert.match(f.buttons[0].title, /unavailable/);
@@ -811,7 +844,7 @@ for (const [label, code] of [
       await f.down();
       f.calls.audioContext.state = 'interrupted';
       f.calls.audioContext.dispatchEvent(new f.w.Event('statechange'));
-      f.downloads[0]();
+      f.firstBytes[0]();
       await tick();
       assert.equal(f.calls.voices.length, 0);
       assert.equal(f.calls.animations.length, 0);
@@ -919,8 +952,8 @@ for (const [label, code] of [
           f.up();
           f.advance(600);
           assert.equal(f.calls.voices[0].stopped.length, 1, 'audio fade still completes');
-          assert.equal(f.calls.fetch, 1);
-          assert.equal(f.calls.decode, 1);
+          assert.equal(f.calls.requests, 1);
+          assert.equal(f.calls.firstChunks, 1);
           assert.equal(f.buttons[0].style.backdropFilter, 'blur(20px)');
           assert.equal(f.w.document.querySelector('img').style.translate, '0 10px');
           assert.equal(f.buttons[0].hasAttribute('data-tdb-loading'), false);
@@ -974,8 +1007,8 @@ for (const [label, code] of [
         assert.deepEqual(signature(f), baseline, 'all visible keyframes and timings are identical');
         assert.deepEqual(cards.slice(1).map((card) => card.outerHTML), untouched);
         assert.equal(f.calls.voices[0].stopped.length, 1, 'audio fade still completes');
-        assert.equal(f.calls.fetch, 1);
-        assert.equal(f.calls.decode, 1);
+        assert.equal(f.calls.requests, 1);
+        assert.equal(f.calls.firstChunks, 1);
         assert.equal(f.buttons[0].getAttribute('aria-pressed'), 'false');
         assert.equal(f.buttons[0].hasAttribute('data-tdb-loading'), false);
         assert.equal(f.w.document.head.children.length, 0, 'no CSS or head additions');
@@ -1048,7 +1081,7 @@ for (const [label, code] of [
     const f = fixture({ code, resumeResolvesSuspended: true, visual: true });
     try {
       await f.down();
-      f.downloads[0]();
+      f.firstBytes[0]();
       await tick();
       assert.equal(f.calls.voices.length, 0);
       assert.equal(f.calls.animations.length, 0);
@@ -1070,11 +1103,11 @@ for (const [label, code] of [
       assert.equal(f.buttons[0].hasAttribute('data-tdb-loading'), false);
       assert.equal(f.w.TDBHoldAudio.status().cachedTracks, 0);
       await f.down();
-      assert.equal(f.calls.fetch, 2);
-      f.downloads[0]();
+      assert.equal(f.calls.requests, 2);
+      f.firstBytes[0]();
       await tick();
       assert.equal(f.calls.voices.length, 0, 'expired flight cannot start the new hold');
-      f.downloads[1]();
+      f.firstBytes[1]();
       await tick();
       assert.equal(f.calls.voices[0].started, 1);
     } finally {
@@ -1094,20 +1127,20 @@ for (const [label, code] of [
     }
   });
 
-  test(`${label}: download and decode delay visuals and preserve the full word sequence`, async () => {
-    const f = fixture({ code, visual: true, clock: true, delayedDecode: true });
+  test(`${label}: incoming frames and device playback gate the full visual sequence`, async () => {
+    const f = fixture({ code, visual: true, clock: true, delayedPlayback: true });
     try {
       await f.down();
       f.advance(12000);
       assert.equal(f.calls.animations.length, 0, 'slow download starts no zoom, ripple or words');
-      f.downloads[0]();
+      f.firstBytes[0]();
       await tick();
-      assert.equal(f.calls.decode, 1);
+      assert.equal(f.calls.firstChunks, 1);
       assert.equal(f.calls.voices.length, 0);
-      assert.equal(f.calls.animations.length, 0, 'downloaded bytes still require decoding');
+      assert.equal(f.calls.animations.length, 0, 'initial bytes alone do not confirm native playback');
       assert.equal(f.buttons[0].getAttribute('data-tdb-loading'), 'true');
       f.advance(12000);
-      f.decodeAudio();
+      f.allowPlayback();
       await tick();
       assert.equal(f.calls.voices[0].started, 1);
       assert.equal(f.calls.playbackEvents[0], 'audio', 'playback precedes the visual sequence');
@@ -1126,7 +1159,7 @@ for (const [label, code] of [
     const f = fixture({ code, visual: true, clock: true, suspended: true });
     try {
       await f.down();
-      f.downloads[0]();
+      f.firstBytes[0]();
       await tick();
       f.up();
       assert.equal(f.calls.animations.length, 0, 'no release effects for a loading-only press');
@@ -1148,7 +1181,7 @@ for (const [label, code] of [
     const f = fixture({ code, visual: true, fail: true });
     try {
       await f.down();
-      f.downloads[0]();
+      f.firstBytes[0]();
       await tick();
       assert.equal(f.calls.animations.length, 0);
       assert.equal(f.calls.voices.length, 0);
@@ -1215,7 +1248,7 @@ for (const [label, code] of [
         await f.down();
         await tick();
         assert.equal(f.w.getComputedStyle(rings[0]).visibility, 'visible', 'old cancellation cannot hide a new hold');
-        assert.equal(f.calls.fetch, 1);
+        assert.equal(f.calls.requests, 1);
       } finally { f.cleanup(); }
     });
 
@@ -1255,7 +1288,7 @@ for (const [label, code] of [
       const count = d.body.querySelectorAll('*').length;
       const imageMarkup = f.cards.map(c => c.querySelector('[data-tdb-audio-image-clip]').outerHTML);
       await f.down(0, 1, 'touch');
-      f.downloads[0]();
+      f.firstBytes[0]();
       await tick();
       for (const card of f.cards) {
         assert.equal(card.style.overflow, 'visible');
@@ -1367,8 +1400,8 @@ for (const [label, code] of [
       assert.ok(candidate.calls.animations.every((a) => a.cancelled));
       assert.ok([...candidate.w.document.querySelectorAll('[data-tdb-audio-ripple-edge]')]
         .every((e) => candidate.w.getComputedStyle(e).visibility === 'hidden'));
-      assert.equal(candidate.calls.fetch, 1);
-      assert.equal(candidate.calls.decode, 1);
+      assert.equal(candidate.calls.requests, 1);
+      assert.equal(candidate.calls.firstChunks, 1);
       assert.ok(candidate.calls.voices.every((v) => v.stopped.length === 1));
     } finally {
       baseline.cleanup();
@@ -1471,8 +1504,8 @@ for (const [label, code] of [
             f.advance(3400);
             f.up(1, 2);
             f.advance(12000);
-            assert.equal(f.calls.fetch, 1);
-            assert.equal(f.calls.decode, 1);
+            assert.equal(f.calls.requests, 1);
+            assert.equal(f.calls.firstChunks, 1);
             assert.equal(f.calls.voices.length, 2);
             assert.ok(f.calls.voices.every((voice) => voice.started === 1 && voice.stopped.length === 1));
             f.event(f.w, 'pagehide');
@@ -1668,7 +1701,7 @@ for (const [label, code] of [
       const f = effectsFixture();
       try {
         await f.play();
-        f.downloads[0]();
+        f.firstBytes[0]();
         await tick();
         f.up();
         assert.ok(f.calls.animations.some((a) => !a.cancelled));

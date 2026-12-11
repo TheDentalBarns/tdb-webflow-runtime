@@ -1,6 +1,20 @@
 # Home first-visit speakers
 
-## Current release — controller 1.5.3
+## Controller 1.6.0 — first-hold streaming
+
+Home and First Visit use the same native Webflow speaker component. Its small
+“Hold to experience” caption and accessible label are authored in Designer.
+The existing loader prepares an empty media element on a qualifying gesture.
+It first assigns the MP3 URL on a permitted hold. A cold controller and the
+initial media bytes can load together. Proximity still requests only the controller.
+
+The controller feeds the native media stream through the existing Web Audio
+gain. The first playable frames can start the sound and visual sequence while
+the rest of the MP3 is still arriving. Releasing a pending hold cancels playback.
+All three cards share the playhead and the 600 ms release fade. The release uses
+the existing startup and speaker bundles and the existing Webflow release pins.
+
+## Controller 1.5.3
 
 The page-wide trial is now the default on the ordinary staging URL, including
 touch input. Version 1.5.2 gated it behind the comparison query, so a normal

@@ -3,8 +3,7 @@
   'use strict';
   if (window.TDBHoldAudio || !document.querySelector('[data-tdb-hold-audio]')) return;
   const lifecycle = new AbortController();
-  const buffers = new Map(),
-    positions = new Map(),
+  const tracks = new Map(),
     zooms = new Map(),
     effects = new Map(),
     rippleTails = new Set(),
@@ -70,7 +69,7 @@
     ownsContext = false,
     active,
     disposed = false,
-    lastUrl;
+    lastTrack;
 
   function parkEffect(element) {
     effects.get(element)?.cancel();
@@ -239,19 +238,11 @@
       .catch(() => {});
   }
 
-  function position(voice) {
-    return (voice.offset + Math.max(0, context.currentTime - voice.startedAt)) % voice.duration;
-  }
-
   function finishVoice(voice) {
     if (!voices.delete(voice)) return;
     clearTimeout(voice.timer);
-    positions.set(voice.url, position(voice));
-    // A failed start or closed device must not interrupt the rest of cleanup.
-    try {
-      voice.source.stop();
-    } catch (_) {}
-    voice.source.disconnect();
+    voice.track.media.pause();
+    voice.track.source.disconnect(voice.gain);
     voice.gain.disconnect();
   }
 
@@ -310,7 +301,9 @@
       }
       zoom(session.image, false, scale);
     }
-    if (!immediate) stopVoice(session.voice);
+    if (!immediate && (session.voice || session.continuing))
+      stopVoice(session.voice || session.continuing);
+    else if (!session.voice && !session.continuing) session.track?.media.pause();
     session.button.setAttribute('aria-pressed', 'false');
     session.button.removeAttribute('aria-busy');
     session.button.removeAttribute('data-tdb-loading');
@@ -318,38 +311,26 @@
       session.button.releasePointerCapture(session.pointer);
   }
 
-  function bufferFor(url) {
-    if (!buffers.has(url)) {
-      const request = new AbortController();
-      const abort = () => request.abort();
-      lifecycle.signal.addEventListener('abort', abort, { once: true });
-      let timeout;
-      const download = fetch(url, { signal: request.signal, credentials: 'omit' })
-        .then((response) => {
-          if (!response.ok) throw Error('Sound download failed');
-          return response.arrayBuffer();
-        })
-        .then((bytes) => context.decodeAudioData(bytes));
-      // decodeAudioData itself cannot be aborted. Race it too, discard the
-      // expired flight, and allow a later hold to retry a genuinely fresh fetch.
-      const flight = Promise.race([
-        download,
-        new Promise((_, reject) => {
-          timeout = setTimeout(() => {
-            request.abort();
-            reject(Error('Sound preparation timed out'));
-          }, 30000);
-        }),
-      ]).finally(() => {
-        clearTimeout(timeout);
-        lifecycle.signal.removeEventListener('abort', abort);
-      });
-      buffers.set(url, flight);
-      flight.catch(() => {
-        if (buffers.get(url) === flight) buffers.delete(url);
-      });
+  function trackFor(url, prepared) {
+    if (tracks.has(url)) return tracks.get(url);
+    const media = prepared || new Audio();
+    if (!prepared) {
+      media.crossOrigin = 'anonymous';
+      media.src = url;
     }
-    return buffers.get(url);
+    media.loop = true;
+    // A media element can be attached to exactly one Web Audio source. Keep
+    // that source across cards; connect its output only while a hold is valid.
+    const track = { media, source: context.createMediaElementSource(media) };
+    media.addEventListener(
+      'error',
+      () => {
+        if (active?.track === track) failed(active);
+      },
+      { signal: lifecycle.signal },
+    );
+    tracks.set(url, track);
+    return track;
   }
 
   function running(session, resumed) {
@@ -380,7 +361,7 @@
     });
   }
 
-  function press(button, input, gestureContext, gestureReady) {
+  function press(button, input, gestureContext, gestureReady, media) {
     if (disposed || active?.button === button) return;
     const card = button.closest('[data-tdb-audio-card]');
     const url = card?.getAttribute('data-tdb-audio-src');
@@ -403,7 +384,8 @@
         button.setPointerCapture(session.pointer);
       } catch (_) {}
     }
-    // Create and resume in the user gesture, before any network/decode await.
+    // Request native playback in the gesture. Audio output and motion begin
+    // together once the first playable frames and the device are both ready.
     try {
       const AudioContext = window.AudioContext || window.webkitAudioContext;
       if (!context) {
@@ -411,45 +393,34 @@
         ownsContext = !gestureContext;
         context.addEventListener?.('statechange', onAudioStateChange);
       }
-      return Promise.all([running(session, gestureReady || context.resume()), bufferFor(url)])
-        .then(async ([, buffer]) => {
-          // A released/cancelled press can finish downloading, but never play later.
+      const track = (session.track = trackFor(url, media));
+      session.continuing = [...voices].find((voice) => voice.track === track);
+      if (session.continuing) {
+        clearTimeout(session.continuing.timer);
+        session.continuing.stopping = false;
+      }
+      const playing = track.media.play();
+      return Promise.all([playing, running(session, gestureReady || context.resume())])
+        .then(async () => {
           if (disposed || active !== session || !button.isConnected || document.hidden) return;
           // Permission may have succeeded before a slow download, then the
           // device was interrupted. Check again immediately before playback.
           if (context.state !== 'running') await running(session, context.resume());
           if (disposed || active !== session || !button.isConnected || document.hidden) return;
-          lastUrl = url;
-          // A quick re-press continues the existing fading source without a jump.
-          let voice = [...voices].find((item) => item.url === url);
+          lastTrack = track;
+          let voice = session.continuing;
           if (voice) {
-            clearTimeout(voice.timer);
-            voice.stopping = false;
             holdGain(voice).setTargetAtTime(0.85, context.currentTime, 0.06);
           } else {
-            const source = context.createBufferSource();
             const gain = context.createGain();
-            const offset = (positions.get(url) || 0) % buffer.duration;
-            voice = {
-              source,
-              gain,
-              url,
-              offset,
-              duration: buffer.duration,
-              startedAt: context.currentTime,
-              stopping: false,
-            };
-            source.buffer = buffer;
-            source.loop = true;
-            source.connect(gain);
-            gain.connect(context.destination);
+            voice = { track, gain, stopping: false };
             gain.gain.setValueAtTime(0, context.currentTime);
+            track.source.connect(gain);
+            gain.connect(context.destination);
             gain.gain.setTargetAtTime(0.85, context.currentTime, 0.06);
             voices.add(voice);
-            source.start(0, offset);
           }
           session.voice = voice;
-          // Start the full visual timeline only after resume, decode and playback.
           const scale = readZoom(session.image);
           const ripple = readCircle(session.circle);
           button.removeAttribute('aria-busy');
@@ -482,7 +453,11 @@
     release(true);
     disposed = true;
     lifecycle.abort();
-    buffers.clear();
+    tracks.forEach(({ media, source }) => {
+      media.pause();
+      source.disconnect();
+    });
+    tracks.clear();
     context?.removeEventListener?.('statechange', onAudioStateChange);
     buttonBackdrops.forEach(([backdrop, webkit], button) => {
       button.style.backdropFilter = backdrop;
@@ -497,7 +472,7 @@
   }
 
   window.TDBHoldAudio = Object.freeze({
-    version: '1.5.3',
+    version: '1.6.0',
     press,
     release,
     destroy,
@@ -505,11 +480,11 @@
       holding: !!active,
       playing: !!active?.voice,
       pending: !!active && !active.voice,
-      cachedTracks: buffers.size,
+      cachedTracks: [...tracks.values()].filter(
+        ({ media }) => media.readyState >= 2 && !media.error,
+      ).length,
       fading: [...voices].some((voice) => voice.stopping),
-      positionSeconds: [...voices].find((voice) => voice.url === lastUrl)
-        ? position([...voices].find((voice) => voice.url === lastUrl))
-        : positions.get(lastUrl) || 0,
+      positionSeconds: lastTrack?.media.currentTime || 0,
     }),
   });
 })();

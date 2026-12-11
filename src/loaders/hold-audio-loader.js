@@ -5,16 +5,35 @@ function prepareHoldAudioLoader(deferred) {
   if (window.TDBHoldAudioLoader || !buttons.length) return;
   const lifecycle = new AbortController(),
     options = { signal: lifecycle.signal };
+  const mediaByUrl = new Map();
   let flight,
     observer,
     held,
     context,
+    primedMedia,
     enable,
     disposed = false;
   const permission = deferred ? new Promise((resolve) => (enable = resolve)) : Promise.resolve();
   function audioContext() {
     const AudioContext = window.AudioContext || window.webkitAudioContext;
     return (context ||= new AudioContext());
+  }
+  function prepareMedia(button) {
+    const url = button.closest('[data-tdb-audio-card]')?.getAttribute('data-tdb-audio-src');
+    if (!url) return;
+    let media = mediaByUrl.get(url);
+    if (!media) {
+      media = primedMedia || new Audio();
+      primedMedia = null;
+      media.crossOrigin = 'anonymous';
+      media.preload = 'metadata';
+      mediaByUrl.set(url, media);
+    }
+    if (!media.getAttribute('src')) {
+      media.src = url;
+      media.load();
+    } else if (media.error) media.load();
+    return media;
   }
   function clearHint(session) {
     const hint = session.hint;
@@ -121,6 +140,11 @@ function prepareHoldAudioLoader(deferred) {
     const failed = () => {
       if (held !== session) return;
       release();
+      // A stalled range request can be retried on the same, gesture-primed element.
+      if (session.media && !session.media.readyState) {
+        session.media.removeAttribute('src');
+        session.media.load();
+      }
       button.title = 'Sound unavailable. Tap once, then hold to try again.';
       button.setAttribute('aria-description', button.title);
     };
@@ -136,12 +160,16 @@ function prepareHoldAudioLoader(deferred) {
       const resumed = audioContext().resume();
       watchDevice(session);
       resumed.then(session.deviceChanged, failed);
-      // Hand off the original held input while permission is pending so the
-      // controller can download audio; playback and visuals wait for readiness.
-      load()
-        .then(async () => {
-          if (!disposed && held === session && button.isConnected && !document.hidden)
-            await window.TDBHoldAudio.press(button, input, context, resumed);
+      const handoff = () => {
+        if (disposed || held !== session || !button.isConnected || document.hidden) return;
+        session.media ||= prepareMedia(button);
+        return window.TDBHoldAudio.press(button, input, context, resumed, session.media);
+      };
+      // Start the native stream lookup on this press, even if the controller is cold.
+      if (!enable) session.media = prepareMedia(button);
+      const ready = !enable && window.TDBHoldAudio ? handoff() : load().then(handoff);
+      Promise.resolve(ready)
+        .then(() => {
           if (held === session) {
             clearTimeout(session.timeout);
             stopPreparing(session);
@@ -206,6 +234,12 @@ function prepareHoldAudioLoader(deferred) {
     if (disposed || navigator.userActivation?.hasBeenActive === false) return;
     try {
       audioContext();
+      // WebKit grants media permission per element. An empty load uses this
+      // gesture without requesting the track or playing anything on consent.
+      if (!primedMedia && !mediaByUrl.size) {
+        primedMedia = new Audio();
+        primedMedia.load();
+      }
       if (context.state !== 'running' && context.state !== 'closed')
         context.resume().catch(() => {});
     } catch (_) {}
@@ -246,6 +280,13 @@ function prepareHoldAudioLoader(deferred) {
       if (!enable || disposed) return;
       enable();
       enable = null;
+      if (held && held.button.isConnected && !document.hidden) {
+        try {
+          held.media = prepareMedia(held.button);
+        } catch (_) {
+          // The controller will retry on handoff and clear the hold if unsupported.
+        }
+      }
       observe();
     },
     destroy() {
@@ -256,6 +297,12 @@ function prepareHoldAudioLoader(deferred) {
       enable = null;
       observer?.disconnect();
       window.TDBHoldAudio?.destroy();
+      for (const media of mediaByUrl.values()) {
+        media.removeAttribute('src');
+        media.load();
+      }
+      mediaByUrl.clear();
+      primedMedia = null;
       if (context && context.state !== 'closed') context.close().catch(() => {});
     },
   });

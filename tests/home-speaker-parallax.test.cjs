@@ -46,14 +46,16 @@ async function fixture(bundle = false, mount = true) {
   w.cancelAnimationFrame = (id) => queue.delete(id);
   w.setTimeout = () => ++next;
   w.clearTimeout = () => {};
-  w.fetch = async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(4) });
+  w.Audio = class extends w.EventTarget {
+    play() { return Promise.resolve(); }
+    pause() {}
+  };
   const audio = {
     state: 'running',
     currentTime: 0,
     destination: {},
     resume: () => Promise.resolve(),
-    decodeAudioData: async () => ({ duration: 20 }),
-    createBufferSource: () => ({ connect() {}, disconnect() {}, start() {}, stop() {} }),
+    createMediaElementSource: () => ({ connect() {}, disconnect() {} }),
     createGain: () => ({
       connect() {},
       disconnect() {},

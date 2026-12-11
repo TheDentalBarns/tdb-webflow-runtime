@@ -216,10 +216,10 @@
       "sources": [
         "src/components/hold-audio.js"
       ],
-      "sha256": "e48cabeb9020c85d41bba0848aa89d9df5e7ef0e57ca919d193e3822cebefeb1",
-      "raw": 8373,
-      "gzip": 3317,
-      "brotli": 2989
+      "sha256": "2c5c98818f3e902041c875ca4f109c412ec8c6f1ea700367296c8af3c62ed7d9",
+      "raw": 8112,
+      "gzip": 3221,
+      "brotli": 2891
     },
     "dist/tdb-home-desktop-instagram.js": {
       "sources": [
@@ -663,10 +663,10 @@
         "src/startup/smooth-scroll.js",
         "src/startup/start.js"
       ],
-      "sha256": "4484fdf6130b076ee7e55f42ffdd6d06a068254fd767a88ad1aac6ef3dfa33bb",
-      "raw": 20779,
-      "gzip": 7663,
-      "brotli": 6874
+      "sha256": "736debb912df022b111ddb8923aff070280af9700d40746ae0fa549891a6dbe6",
+      "raw": 21452,
+      "gzip": 7886,
+      "brotli": 7065
     },
     "dist/tdb-ticker.js": {
       "sources": [
