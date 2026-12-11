@@ -1,4 +1,4 @@
-/* Seasonal hero v1.2.1. Native content, bounded gestures and local compositor motion. */
+/* Seasonal hero v1.2.2. Native content, bounded gestures and local compositor motion. */
 (() => {
   'use strict';
   if (window.TDBCampaignHero) return;
@@ -189,7 +189,8 @@
     };
     const invalidate = () => {
       layout = null;
-      schedule();
+      if (carousel) carousel.resize();
+      else schedule();
     };
     // Only the first visit needs about two wheel scrolls to advance the opening.
     // After a chapter settles, either hero is ready for a one-gesture reversal.
@@ -279,10 +280,41 @@
         animations.push(animation);
         return animation;
       };
+      const startTop = box.end - visualFrom;
+      let nativeTop = box.end - physical,
+        landingTop = box.end - to,
+        pivotTop = startTop,
+        pivot = 0;
+      const panelFrame = (top, offset) => ({
+        offset,
+        transform: `translate3d(0,${top - nativeTop}px,0)`,
+      });
+      const panelAnimation = animate(panel, [panelFrame(startTop, 0), panelFrame(landingTop, 1)]);
       const moving = {
         animations,
         started: performance.now(),
         milliseconds,
+        resize() {
+          const resized = measure(),
+            nextNative = resized.end - window.scrollY,
+            nextLanding = resized.end - resized[destination];
+          if (nextNative === nativeTop && nextLanding === landingTop) return;
+          // Safari can move its toolbar during a flight. Keep the screen-space
+          // path on its original clock. A return to the opening can also move
+          // the endpoint; pivot there using the eased time, not a stale paint.
+          const effect = panelAnimation.effect;
+          const progress = effect.getComputedTiming().progress;
+          if (nextLanding !== landingTop && progress > pivot && progress < 1) {
+            pivotTop += ((landingTop - pivotTop) * (progress - pivot)) / (1 - pivot);
+            pivot = progress;
+          }
+          nativeTop = nextNative;
+          landingTop = nextLanding;
+          const frames = [panelFrame(startTop, 0)];
+          if (pivot > 0) frames.push(panelFrame(pivotTop, pivot));
+          frames.push(panelFrame(landingTop, 1));
+          effect.setKeyframes(frames);
+        },
         finish() {
           if (carousel !== moving) return;
           carousel = null;
@@ -321,10 +353,6 @@
           if (carousel === moving) syncNav(to, box);
         }, high * milliseconds);
       }
-      const panelAnimation = animate(panel, [
-        { transform: `translate3d(0,${physical - visualFrom}px,0)` },
-        { transform: `translate3d(0,${physical - to}px,0)` },
-      ]);
       animate(
         copy,
         [fromProgress, toProgress].map((p) => ({
@@ -786,10 +814,10 @@
       () => {
         const widthChanged = Math.abs(innerWidth - viewportWidth) > 1;
         viewportWidth = innerWidth;
-        // A compositor flight has no intermediate document scroll to preserve.
-        // Settle its chosen chapter against the resized native layout atomically.
-        if (carousel) return carousel.finish();
+        // A rotation can change breakpoints. Toolbar motion keeps the flight.
+        if (carousel && widthChanged) return carousel.finish();
         invalidate();
+        if (carousel) return;
         // Height-only browser chrome changes are not new gestures. The next
         // slide frame remeasures the invalidated destination after rotation too.
         if (
@@ -921,5 +949,5 @@
     return api;
   }
 
-  window.TDBCampaignHero = Object.freeze({ version: '1.2.1', mount: campaignHero });
+  window.TDBCampaignHero = Object.freeze({ version: '1.2.2', mount: campaignHero });
 })();

@@ -26,7 +26,7 @@ function setup(file,{width=1024,height=800,coarse=false,profile=false}={}) {
     control.getBoundingClientRect=()=>rect(section.getBoundingClientRect().top+(parseFloat(control.style.translate.split(' ')[1])||0),height);
     control.firstElementChild.getBoundingClientRect=()=>rect(control.getBoundingClientRect().top+height-80,60);
   }
-  Object.defineProperty(panel,'offsetTop',{get:()=>panel.getBoundingClientRect().top+w.scrollY});
+  Object.defineProperty(panel,'offsetTop',{get:()=>panel.getBoundingClientRect().top+w.scrollY,configurable:true});
   w.lenis={scrollTo:(...args)=>{jumps.push(args);args[1]?.onComplete?.();}};
   if(profile)w.eval(fs.readFileSync('src/shared/motion-profile.js','utf8').replace('__TDB_MOTION_PROFILE__',fs.readFileSync('config/motion.json','utf8')));
   w.eval(fs.readFileSync(file.startsWith('src/') ? 'src/shared/motion.js' : 'dist/tdb-motion.js','utf8'));
@@ -48,6 +48,10 @@ function compositor(e) {
   const animations=[],scrolls=[];
   e.w.Element.prototype.animate=function(frames,options){
     const animation={node:this,frames,options,cancelled:false,cancel(){this.cancelled=true;}};
+    animation.effect={
+      getComputedTiming:()=>({progress:animation.progress??0}),
+      setKeyframes(next){animation.frames=next;},
+    };
     animations.push(animation);
     return animation;
   };
@@ -492,27 +496,41 @@ for(const file of ['src/components/hero-campaign.js','dist/tdb-hero-campaign.js'
     assert.equal(e.panel.getAttribute('style'),null,'pinch returns the preview to native layout');
     owner.destroy();e.dom.window.close();
   });
-  test(`${file}: carousel resize, hidden-tab return and teardown cannot leave a half slide`,()=>{
+  test(`${file}: toolbar resizes preserve the flight and rotation, tab return and teardown land cleanly`,()=>{
     const e=setup(file,{width:390,coarse:true,profile:true}),c=compositor(e);
     let now=0,height=800,hidden=false;
     Object.defineProperty(e.w.performance,'now',{value:()=>now});
     Object.defineProperty(e.w.document,'hidden',{get:()=>hidden});
     e.root.getBoundingClientRect=()=>({top:-e.w.scrollY,bottom:height*2-e.w.scrollY,height:height*2});
     e.opening.getBoundingClientRect=()=>({top:Math.min(0,height-e.w.scrollY),height});
-    e.panel.getBoundingClientRect=()=>({top:height-e.w.scrollY,height});
+    let shift=0;
+    Object.defineProperty(e.panel,'offsetTop',{get:()=>height,configurable:true});
+    e.panel.getBoundingClientRect=()=>({top:height-e.w.scrollY+shift,height});
     const owner=e.w.TDBCampaignHero.mount(e.root);e.flush();e.links[1].click();
-    assert.equal(c.flight().options.duration,500);
+    const flight=c.flight();assert.equal(flight.options.duration,500);
+    shift=-640;flight.progress=.8;
     height=e.w.innerHeight=700;e.w.dispatchEvent(new e.w.Event('resize'));e.flush(now);
-    assert.equal(e.w.scrollY,700);assert.equal(e.panel.getAttribute('style'),null);assert.ok(c.flight().cancelled);
+    assert.deepEqual(c.scrolls,[]);assert.ok(!flight.cancelled);
+    assert.equal(flight.frames.length,2);assert.equal(flight.frames[0].transform,'translate3d(0,100px,0)','the original screen-space path is preserved');
+    assert.equal(flight.frames.at(-1).transform,'translate3d(0,-700px,0)');
+    shift=-630;flight.progress=.9;height=e.w.innerHeight=750;e.w.dispatchEvent(new e.w.Event('resize'));
+    assert.equal(flight.frames[0].transform,'translate3d(0,50px,0)','a second toolbar resize retains the same path and clock');
+    shift=0;flight.onfinish();e.flush();assert.deepEqual(c.scrolls,[750]);assert.ok(flight.cancelled);
+    e.links[0].click();const reverse=c.flight();shift=100;reverse.progress=.14;
+    height=e.w.innerHeight=700;e.w.dispatchEvent(new e.w.Event('resize'));
+    assert.equal(reverse.frames[1].offset,.14);assert.equal(reverse.frames[1].transform,'translate3d(0,155px,0)');assert.equal(reverse.frames.at(-1).transform,'translate3d(0,750px,0)');
+    e.w.innerWidth=840;height=e.w.innerHeight=390;shift=0;e.w.dispatchEvent(new e.w.Event('resize'));e.flush(now);
+    assert.equal(e.w.scrollY,0);assert.ok(reverse.cancelled);assert.equal(e.panel.getAttribute('style'),null);
+    e.links[1].click();c.flight().onfinish();e.flush(now);
     e.links[0].click();hidden=true;e.w.document.dispatchEvent(new e.w.Event('visibilitychange'));
     now=1500;e.w.dispatchEvent(new e.w.Event('blur'));hidden=false;e.w.document.dispatchEvent(new e.w.Event('visibilitychange'));e.flush(now);
     assert.equal(e.w.scrollY,0);assert.equal(e.copy.style.opacity,'1');assert.ok(c.flight().cancelled);
     e.links[1].click();const interrupted=c.flight();e.w.dispatchEvent(new e.w.Event('pagehide'));
     assert.ok(interrupted.cancelled);assert.equal(e.panel.getAttribute('style'),null);
-    interrupted.onfinish();assert.equal(c.scrolls.length,2,'late completion after pagehide has no effect');
+    interrupted.onfinish();assert.equal(c.scrolls.length,4,'late completion after pagehide has no effect');
     e.w.dispatchEvent(new e.w.Event('pageshow'));e.flush(now);assert.equal(e.copy.style.opacity,'1');
     e.links[1].click();const destroyed=c.flight();owner.destroy();destroyed.onfinish();
-    assert.ok(destroyed.cancelled);assert.equal(c.scrolls.length,2);assert.equal(e.queue.size,0);
+    assert.ok(destroyed.cancelled);assert.equal(c.scrolls.length,4);assert.equal(e.queue.size,0);
     assert.equal(e.copy.getAttribute('style'),'color:white');assert.equal(e.panel.getAttribute('style'),null);
     assert.equal(e.campaignCopy.getAttribute('style'),'color:white');
     e.dom.window.close();

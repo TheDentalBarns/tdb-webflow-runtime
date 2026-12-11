@@ -207,10 +207,10 @@
       "sources": [
         "src/components/hero-campaign.js"
       ],
-      "sha256": "3da6334f511070ce0a9039cb55c2cf7c6ee67f590f2f5de72caaaf9baa9b8e4e",
-      "raw": 12912,
-      "gzip": 5056,
-      "brotli": 4592
+      "sha256": "0ff1f09e2dad94aa3e4135b9019799fda8c0c68fa307cec0b6438d09fbce4ec5",
+      "raw": 13222,
+      "gzip": 5232,
+      "brotli": 4756
     },
     "dist/tdb-hold-audio.js": {
       "sources": [
