@@ -97,8 +97,7 @@
       field.removeAttribute('aria-invalid');
     }
   }
-  function suggest(field) {
-    const suggestion = email(field.value).suggestDomain;
+  function suggest(field, suggestion) {
     if (!suggestion) return;
     const node = messages(field);
     node.hidden = false;
@@ -114,11 +113,19 @@
     };
     node.replaceChildren(change);
   }
-  // The same decision controls the field colour, cleanup and submission.
-  function classify(phone) {
-    const result = mobile(phone.value);
+  // Keep the visual state in step with the actual contact checks. The browser's
+  // automatic fill colour varies with the device theme and disappears on edits.
+  function classify(field) {
+    const result =
+      field.type === 'tel'
+        ? mobile(field.value)
+        : field.type === 'email'
+          ? email(field.value)
+          : field.value.trim()
+            ? ready(field.value)
+            : issue('fix', 'missing');
     const state = result.kind === 'ready' ? 'ready' : 'incomplete';
-    if (phone.dataset.tdbMobileState !== state) phone.dataset.tdbMobileState = state;
+    if (field.dataset.tdbContactState !== state) field.dataset.tdbContactState = state;
     return result;
   }
   function bind(form) {
@@ -128,7 +135,10 @@
     if (!phone || !mail) return;
     const previous = fields.get(form);
     if (previous?.phone === phone && previous.mail === mail) return previous;
-    const pair = { phone, mail };
+    const names = form.querySelectorAll(
+      'input[type=text]:is([autocomplete=given-name],[autocomplete=family-name])',
+    );
+    const pair = { phone, mail, names };
     fields.set(form, pair);
     // Keep scrolling and pinch zoom. A second tap must not zoom the submit control.
     const button = form.querySelector('[type=submit]');
@@ -141,24 +151,27 @@
       const result = classify(phone);
       if (result.kind === 'ready' && phone.value !== result.display) phone.value = result.display;
     };
-    phone.addEventListener('blur', tidy);
-    phone.addEventListener('change', () => classify(phone));
-    phone.addEventListener('focus', () => classify(phone));
-    if (document.activeElement === phone) classify(phone);
-    else tidy();
     mail.spellcheck = false;
-    for (const field of [phone, mail]) {
+    for (const field of [phone, mail, ...names]) {
+      const contact = field === phone || field === mail;
       if (
+        contact &&
         !field.labels?.length &&
         !field.hasAttribute('aria-labelledby') &&
         !field.hasAttribute('aria-label')
       )
         field.setAttribute('aria-label', field === phone ? 'UK mobile number' : 'Email address');
+      const refresh = () => classify(field);
+      field.addEventListener('focus', refresh);
+      field.addEventListener('change', refresh);
+      field.addEventListener('blur', field === phone ? tidy : refresh);
       field.addEventListener('input', () => {
-        clear(field);
-        if (field === mail) suggest(mail);
-        else classify(phone);
+        if (contact) clear(field);
+        const result = refresh();
+        if (field === mail) suggest(mail, result.suggestDomain);
       });
+      if (field === phone && document.activeElement !== phone) tidy();
+      else refresh();
     }
     if (!previous)
       form.addEventListener('reset', (event) => {
@@ -167,7 +180,7 @@
           const pair = fields.get(form);
           clear(pair.phone);
           clear(pair.mail);
-          classify(pair.phone);
+          for (const field of [pair.phone, pair.mail, ...pair.names]) classify(field);
         });
       });
     return pair;
@@ -269,8 +282,9 @@
     const pair = bind(form);
     if (!pair) return false;
     const { phone, mail } = pair;
+    pair.names.forEach(classify);
     const a = classify(phone),
-      b = email(mail.value);
+      b = classify(mail);
     if (a.kind !== 'ready') {
       show(phone, 'Enter a UK mobile number, for example 07700 900 123.');
     } else if (phone.hasAttribute('aria-invalid')) clear(phone);

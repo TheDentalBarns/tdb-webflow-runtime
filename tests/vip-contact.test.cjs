@@ -121,11 +121,11 @@ test('shared VIP placements run before native validation on regular pages and ig
    btn.click();
    assert.equal(count,id==='other'?0:1,id);
    assert.equal(tel.value,id==='other'?'07700 9 00123':'+447700900123',id);
-   assert.equal(tel.dataset.tdbMobileState,id==='other'?undefined:'ready');
+   assert.equal(tel.dataset.tdbContactState,id==='other'?undefined:'ready');
   }finally{w.close()}
  }
  const fragment=await generate();assert.match(fragment,/data-tdb-vip-guard/);assert.doesNotMatch(fragment,/script src|https?:\/\//);
- assert.match(fragment,/data-tdb-mobile-state=ready/);
+ assert.match(fragment,/data-tdb-contact-state=ready/);
 });
 test('every spacing of an eleven-digit local number gives the same display and submission',()=>{
  const {w,api}=setup();
@@ -144,7 +144,7 @@ test('every spacing of an eleven-digit local number gives the same display and s
 test('colour tracks the parser immediately, leaves the caret alone, and clears after reset',async()=>{
  const {w,f,tel,email,api}=setup('/');
  try{
-  api.bind(f);email.value='test@example.invalid';assert.equal(tel.dataset.tdbMobileState,'incomplete');
+  api.bind(f);email.value='test@example.invalid';assert.equal(tel.dataset.tdbContactState,'incomplete');
   for(const [value,display] of [
    ['07700 9 00123','07700900123'],['077009 00123','07700900123'],['7700 900 123','07700900123'],
    ['+44 (0)7700 900 123','+447700900123'],['0044 7700 900123','+447700900123'],
@@ -152,14 +152,41 @@ test('colour tracks the parser immediately, leaves the caret alone, and clears a
    ['07700 900 12'],['07700 900 1234'],['+44 7700 90012'],['07700A900123'],['07000 900123'],['020 7946 0000']
   ]){
    tel.focus();tel.value=value;tel.setSelectionRange(3,3);tel.dispatchEvent(new w.Event('input'));
-   assert.equal(tel.dataset.tdbMobileState,display?'ready':'incomplete',value);
+   assert.equal(tel.dataset.tdbContactState,display?'ready':'incomplete',value);
    assert.equal(tel.value,value);assert.equal(tel.selectionStart,3);
    tel.blur();assert.equal(tel.value,display||value);assert.equal(api.prepare(f),!!display,value);
    if(display){assert.equal(tel.value,'+447700900123');assert.ok(tel.validity.valid)}
    else {assert.equal(tel.value,value);assert.equal(tel.getAttribute('aria-invalid'),'true')}
   }
-  tel.value='7700-900-123';tel.dispatchEvent(new w.Event('change'));assert.equal(tel.dataset.tdbMobileState,'ready');
-  f.reset();await Promise.resolve();assert.equal(tel.value,'');assert.equal(tel.dataset.tdbMobileState,'incomplete');
+  tel.value='7700-900-123';tel.dispatchEvent(new w.Event('change'));assert.equal(tel.dataset.tdbContactState,'ready');
+  f.reset();await Promise.resolve();assert.equal(tel.value,'');assert.equal(tel.dataset.tdbContactState,'incomplete');
   assert.ok(!tel.hasAttribute('aria-invalid'));
+ }finally{w.close()}
+});
+test('all four contact colours follow the same checks through editing, autofill, correction and reset',async()=>{
+ const {w,f,tel,email,api}=setup('/');
+ try{
+  f.insertAdjacentHTML('afterbegin','<input type="text" autocomplete="given-name"><input type="text" autocomplete="family-name"><input type="text" name="other"><select><option selected>Example</option></select><input type="checkbox">');
+  const [first,last,other]=f.querySelectorAll('[type=text]');
+  const all=[first,last,tel,email];
+  const states=()=>all.map(t=>t.dataset.tdbContactState);
+  const write=(el,v,type='input')=>{el.value=v;el.dispatchEvent(new w.Event(type,{bubbles:true}))};
+  api.bind(f);api.bind(f);
+  assert.deepEqual(states(),Array(4).fill('incomplete'));
+  write(first,'  ');write(last,'Lee','change');write(tel,'07700 900 12');write(email,'one@example');
+  assert.deepEqual(states(),['incomplete','ready','incomplete','incomplete']);
+  write(first,'Ava');write(email,'ava+lab@example.invalid');write(tel,'0 7 7 0 0 9 0 0123');
+  assert.deepEqual(states(),Array(4).fill('ready'));
+  write(tel,'07700 900 12');assert.equal(api.prepare(f),false);
+  assert.deepEqual(states(),['ready','ready','incomplete','ready']);
+  tel.value='7700 900 123';email.value='name..test@example.invalid';
+  assert.equal(api.prepare(f),false);assert.deepEqual(states(),['ready','ready','ready','incomplete']);
+  write(email,'ava@example.invalid');assert.equal(api.prepare(f),true);assert.equal(tel.value,'+447700900123');
+  assert.deepEqual(states(),Array(4).fill('ready'));
+  f.reset();await Promise.resolve();assert.deepEqual(states(),Array(4).fill('incomplete'));
+  for(const el of [other,f.querySelector('select'),f.querySelector('[type=checkbox]'),f.querySelector('[type=submit]')])assert.equal(el.dataset.tdbContactState,undefined);
+  const fragment=await generate();
+  assert.match(fragment,/--base-color-brand--orange-2/);assert.doesNotMatch(fragment,/#ebe1db/i);
+  assert.match(fragment,/:-webkit-autofill/);assert.match(fragment,/forced-colors/);
  }finally{w.close()}
 });
