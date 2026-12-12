@@ -22,7 +22,7 @@ function mountNativeControls(d) {
   d.querySelector('[data-smile-case-description]').insertAdjacentHTML('beforebegin', row);
   for (const group of d.querySelectorAll('[data-smile-filter-group="treatment"]')) {
     group.insertAdjacentHTML('beforebegin', `<div class="smile-tools_views" inert>
-      ${button('all','All smiles')}${button('saved','Saved smiles')}${button('shared','Shared')}
+      ${button('all','All smiles')}${button('saved','Saved smiles<span>&nbsp;(<span data-smile-saved-count><span class="review-number_value">0</span></span>)</span>')}${button('shared','Shared')}
     </div>`);
   }
   d.querySelector('[data-smile-page-stage]').insertAdjacentHTML('afterbegin', `
@@ -326,6 +326,38 @@ test('private hearts sync between grid, drawer and both filters, survive reset a
     assert.equal(x.d.querySelector('[data-smile-filter-apply]').getAttribute('aria-label'),'View saved');
     x.action('all','.smile-saved').click(); await tick();
     assert.equal(x.results(),'BCA');
+  } finally { x.close(); }
+});
+
+test('both Saved tabs tick only a changed number and preserve the original brackets', async () => {
+  const x = galleryWithSaves({ display: '#smiles=001.002' });
+  try {
+    const slots = [...x.d.querySelectorAll('[data-smile-saved-count]')];
+    const brackets = slots.map(slot => [slot.previousSibling, slot.nextSibling]);
+    const calls = [];
+    const mount = x.w.TDBNativeTicker.mount;
+    x.w.TDBNativeTicker.mount = slot => {
+      const ticker = mount(slot);
+      if (!slots.includes(slot)) return ticker;
+      return { ...ticker, update(value, direction) {
+        calls.push([slots.indexOf(slot), value, direction]);
+        ticker.update(value);
+      }};
+    };
+    x.w.localStorage.setItem('tdb-saved-smiles-v1', '["002"]');
+    await x.w.TDBSmilePage.mount();
+    assert.equal(slots.length, 2);
+    assert.deepEqual(calls.slice().sort(), [[0,'1',1],[1,'1',1]]);
+    x.action('clear','.smile-saved').click();
+    await tick();
+    assert.equal(calls.length, 2);
+    x.action('save','[data-smile-slug$="002"]').click();
+    assert.deepEqual(calls.slice(2).sort(), [[0,'0',-1],[1,'0',-1]]);
+    slots.forEach((slot,i) => {
+      assert.equal(slot.previousSibling,brackets[i][0]);
+      assert.equal(slot.nextSibling,brackets[i][1]);
+      assert.equal(slot.closest('button').getAttribute('aria-label'),'Saved smiles (0)');
+    });
   } finally { x.close(); }
 });
 

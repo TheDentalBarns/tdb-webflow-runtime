@@ -856,21 +856,46 @@
           const ticker = window.TDBNativeTicker.mount(
             button.querySelector('[data-smile-action-count]'),
           );
+          const savedButton = getAction(scopes.get(form), 'saved');
+          const slot = savedButton.querySelector('[data-smile-saved-count]');
+          // The gallery capacity fixes the width, even when the saved list shrinks.
+          if (slot && payload.total >= 100) slot.style.width = String(payload.total).length + 'ch';
+          const savedTicker = slot && window.TDBNativeTicker.mount(slot);
           button.querySelector('[data-smile-count-reserve]').textContent = String(payload.total);
           cleanup.push(() => {
             ticker.destroy();
+            savedTicker?.destroy();
             button.removeAttribute('data-empty-saved');
           });
-          return [form, { button, ticker, shown: null }];
+          return [
+            form,
+            {
+              button,
+              ticker,
+              shown: null,
+              savedButton,
+              savedTicker,
+              savedShown: Number(slot?.textContent) || 0,
+            },
+          ];
         }),
       );
       const showSavedCount = (form) => {
         const bar = scopes.get(form);
         getAction(bar, 'shared').hidden = !shared.size;
-        setLabel(
-          getAction(bar, 'saved'),
-          (shared.size ? 'Saved' : 'Saved smiles') + ' (' + favourites.codes.size + ')',
-        );
+        const action = actionCounts.get(form);
+        const { savedButton, savedTicker, savedShown } = action;
+        const count = favourites.codes.size;
+        const label = shared.size ? 'Saved' : 'Saved smiles';
+        const accessible = label + ' (' + count + ')';
+        if (!savedTicker) return setLabel(savedButton, accessible);
+        // Keep the Designer brackets and ticker mounted when Shared shortens the label.
+        const prefix = savedButton.querySelector('span').firstChild;
+        if (prefix.data !== label) prefix.data = label;
+        savedButton.setAttribute('aria-label', accessible);
+        if (count === savedShown) return;
+        savedTicker.update(String(count), count < savedShown ? -1 : 1);
+        action.savedShown = count;
       };
       const updateCount = (form) => {
         const selection = draft(form),
