@@ -19,6 +19,24 @@ test('VIP parser accepts familiar formats but never extracts digits from mixed t
  assert.equal(api.mobile('07624 900123').value,'+447624900123');
  }finally{w.close()}
 });
+test('an unavailable transport keeps typed details and offers the current practice number only after the wait',()=>{
+ const {w,tel,email,f,btn}=setup();
+ try{
+  const phone=w.document.createElement('a');phone.href='tel:01543753357';w.document.body.append(phone);
+  let expired;const original=w.setTimeout.bind(w);
+  w.setTimeout=(cb,ms)=>ms===8000?(expired=cb,17):original(cb,ms);
+  w.eval(read('src/forms/vip-entry-guard.js'));w.TDBVIPForm={};
+  tel.value='07700900123';email.value='test@example.invalid';
+  btn.click();btn.click();assert.equal(f.querySelector('[data-vip-retry]'),null);
+  expired();expired();
+  const links=f.querySelectorAll('[data-vip-retry][role=alert] a');
+  assert.equal(links.length,1);assert.equal(links[0].href,phone.href);
+  assert.equal(tel.value,'07700900123');assert.equal(email.value,'test@example.invalid');
+  assert.equal(f.hasAttribute('aria-busy'),false);
+  phone.href='tel:wrong';btn.click();expired();
+  assert.equal(f.querySelector('[data-vip-retry] a'),null);
+ }finally{w.close()}
+});
 
 test('VIP feedback reveals covered copy only for the current mobile submission',async()=>{
  for(const state of ['covered','visible','error','drawer','desktop','zoom','locked','wheel','hide','replaced','repeat tap']){

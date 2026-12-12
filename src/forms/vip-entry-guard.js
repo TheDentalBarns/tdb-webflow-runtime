@@ -40,6 +40,14 @@
       hint.dataset.vipRetry = '';
       hint.setAttribute('role', 'alert');
       hint.textContent = 'Your details are still here. Please try again.';
+      const practice = document.querySelector('a[href^="tel:"]')?.getAttribute('href');
+      if (/^tel:\+?\d{7,15}$/.test(practice)) {
+        const link = document.createElement('a');
+        link.href = practice;
+        link.textContent = 'Call the practice';
+        link.style.cssText = 'color:inherit;text-decoration:underline';
+        hint.append(' ', link);
+      }
       f.append(hint);
     }
     task.wake = wake;
