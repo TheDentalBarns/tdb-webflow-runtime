@@ -1326,6 +1326,7 @@
       let toggleOrigin;
       const moveToggle = (from) => {
         if (!from) return;
+        nodeAnimations.get(toggle)?.cancel();
         const to = toggle.getBoundingClientRect();
         animate(
           toggle,
@@ -1353,10 +1354,15 @@
             filters.set(false);
             // Move to the page resting position while the filter slides down.
             const from = toggle.getBoundingClientRect();
+            nodeAnimations.get(toggle)?.cancel();
+            const resting = toggle.getBoundingClientRect();
             const bottom = stickyDock.anchor.getBoundingClientRect().bottom;
             animate(
               toggle,
-              [{ translate: '0px 0px' }, { translate: `0px ${bottom - from.bottom}px` }],
+              [
+                { translate: `0px ${from.bottom - resting.bottom}px` },
+                { translate: `0px ${bottom - resting.bottom}px` },
+              ],
               motion.duration?.(innerWidth) || 650,
               'travel',
             );
@@ -1400,8 +1406,12 @@
               filteringFromPage = true;
               toggleOrigin = toggle.getBoundingClientRect();
               drawerRoot.classList.add('is-filter-only');
-              drawer.open(toggle, { animatePanel: false });
+              drawer.open(toggle, { animatePanel: false, reversibleFilter: true });
               panel.querySelector('h3').focus({ preventScroll: true });
+            } else if (filteringFromPage && drawer.state === 'closing') {
+              const from = toggle.getBoundingClientRect();
+              drawer.open(toggle, { animatePanel: false, reversibleFilter: true });
+              moveToggle(from);
             }
           } else if (filteringFromPage) {
             drawer.close();

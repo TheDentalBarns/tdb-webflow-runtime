@@ -1534,11 +1534,24 @@
       disposed = false,
       wheelContinued = false;
     const travel = () => (reduced.matches ? 0 : time(620));
-    function animate(node, property, value, immediate, from = getComputedStyle(node)[property]) {
+    function animate(
+      node,
+      property,
+      value,
+      immediate,
+      from = getComputedStyle(node)[property],
+      opacity,
+    ) {
+      const first = { [property]: from },
+        last = { [property]: value };
+      if (opacity !== undefined) {
+        first.opacity = immediate || reduced.matches ? opacity : getComputedStyle(node).opacity;
+        last.opacity = opacity;
+      }
       animations.get(node)?.cancel();
-      node.style[property] = value;
+      Object.assign(node.style, last);
       if (!immediate && !reduced.matches && node.animate) {
-        const animation = node.animate([{ [property]: from }, { [property]: value }], {
+        const animation = node.animate([first, last], {
           duration: travel(),
           easing: easing('travel', 'cubic-bezier(.22,.68,0,1)'),
           fill: 'backwards',
@@ -1593,13 +1606,16 @@
       fills.forEach((fill, i) => {
         // Keep a 3px-wide, 84px-tall line; the inactive reveal is 28px tall.
         // Vertical translation and a rounded inset preserve width and spacing.
+        // Match Home's white 100% / 40% markers on the same clock as the reveal.
         fill.style.height = '84px';
+        fill.style.backgroundColor = '#fff';
         animate(
           fill,
           'clipPath',
           `inset(${index === i ? 0 : 28}px 0px round 999px)`,
           immediate,
           origins?.[i].clip,
+          index === i ? '1' : '0.4',
         );
         if (links[i])
           animate(

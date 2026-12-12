@@ -26,6 +26,29 @@ test('backdrop, Escape and repeated close calls cannot restart a closing drawer'
   const reopening=t.api.open(t.trigger);assert.equal(t.api.state,'opening');t.finish();await reopening;assert.equal(t.api.state,'open');assert.equal(t.events.filter(x=>x==='open').length,2);
  }finally{t.dispose();}
 });
+test('rapid page filter taps supersede a closing shade and release the original lock just once',async()=>{
+ const t=setup();try{
+  const show=()=>t.api.open(t.trigger,{animatePanel:false,reversibleFilter:true});
+  const opens=[show()];
+  for(let i=0;i<4;i++){
+    t.api.close();assert.equal(t.api.state,'closing');
+    opens.push(show());assert.equal(t.api.state,'opening');
+    assert.equal(t.root.hidden,false);
+    assert.equal(t.trigger.getAttribute('aria-expanded'),'true');
+  }
+  t.finish();await Promise.all(opens);await flush();
+  assert.equal(t.api.state,'open');
+  assert.deepEqual(t.events.filter(x=>x!=='close'),['open']);
+  assert.equal(t.w.TDBScrollLock.active,true);
+  assert.equal(t.doc.querySelector('main').inert,true);
+  const exit=t.api.close();t.finish();await exit;await flush();
+  assert.equal(t.root.hidden,true);
+  assert.equal(t.api.state,'closed');
+  assert.equal(t.events.filter(x=>x==='closed').length,1);
+  assert.equal(t.w.TDBScrollLock.active,false);
+  assert.equal(t.doc.activeElement,t.trigger);
+ }finally{t.dispose()}
+});
 test('immediate teardown during closing cancels once and restores page access',async()=>{
  const t=setup();try{
   const opening=t.api.open(t.trigger);t.finish();await opening;const closing=t.api.close();

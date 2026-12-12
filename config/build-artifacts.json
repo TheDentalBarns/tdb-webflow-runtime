@@ -110,10 +110,10 @@
         "src/shared/drawer-reading.js",
         "src/shared/drawer.js"
       ],
-      "sha256": "1e03c01ba18c34abc111e47329eb3f12ffb40cd7ad2559ded536f32d2a9265ce",
-      "raw": 14041,
-      "gzip": 5022,
-      "brotli": 4498
+      "sha256": "d40949a8088e78d7043c422ba1e5ac55e2df5b4af0c8dbc0079a2ace0376fdb7",
+      "raw": 14259,
+      "gzip": 5085,
+      "brotli": 4565
     },
     "dist/tdb-filters.js": {
       "sources": [
@@ -333,10 +333,10 @@
         "src/shared/motion.js",
         "src/shared/section-magnet.js"
       ],
-      "sha256": "0934091855deda72935adab72c7176217a8c4203a3a2f762dc9780e9ce85229b",
-      "raw": 36039,
-      "gzip": 12350,
-      "brotli": 11160
+      "sha256": "f565f44705dfa760947f79b935c74f0b4b14b1aae29a3bc8977aa70513490c9c",
+      "raw": 36193,
+      "gzip": 12408,
+      "brotli": 11224
     },
     "dist/tdb-navbar-loader.js": {
       "sources": [
@@ -644,10 +644,10 @@
       "sources": [
         "src/smile-gallery/standalone.js"
       ],
-      "sha256": "d34cbe6c71e51dab6a4cd23d09926670efa5e29cc3b23961d311178132ed2740",
-      "raw": 37861,
-      "gzip": 13116,
-      "brotli": 11798
+      "sha256": "59a800a2fa0ae37baa66b5db4a00286b39ffb8f541e0d88b6bb28edab6f551ac",
+      "raw": 38109,
+      "gzip": 13162,
+      "brotli": 11835
     },
     "dist/tdb-start.min.js": {
       "sources": [

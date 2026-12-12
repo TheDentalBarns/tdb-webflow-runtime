@@ -46,6 +46,14 @@ for (const file of ['src/shared/motion.js', 'dist/tdb-motion.js']) {
       return e;
     };
     flush();
+    const checkLine = (current) => {
+      [...root.querySelectorAll('[data-tdb-intro-progress]')].forEach((fill, i) => {
+        assert.equal(fill.style.backgroundColor, 'rgb(255, 255, 255)');
+        assert.equal(fill.style.opacity, current === i + 1 ? '1' : '0.4');
+        assert.equal(fill.closest('a').getAttribute('aria-current'), current === i + 1 ? 'step' : null);
+      });
+    };
+    checkLine(1);
     assert.equal(owner.status().state, 1);
     assert.equal(root.querySelector('[aria-current="step"]').getAttribute('href'), '#0');
     assert.equal(wheel(-100).defaultPrevented, false);
@@ -55,6 +63,7 @@ for (const file of ['src/shared/motion.js', 'dist/tdb-motion.js']) {
     now += 10;
     wheel(5);
     assert.equal(owner.status().state, 2, 'small trackpad deltas accumulate');
+    checkLine(2);
     now += 20;
     wheel(100);
     assert.equal(owner.status().state, 2, 'momentum cannot skip a chapter');
@@ -62,6 +71,7 @@ for (const file of ['src/shared/motion.js', 'dist/tdb-motion.js']) {
       now += 1000;
       wheel(100);
       assert.equal(owner.status().state, state);
+      checkLine(state);
     }
     assert.equal(root.querySelector('[data-tdb-intro-photo]').style.opacity, '0');
     assert.equal(root.querySelector('[data-tdb-intro-copy]').style.opacity, '1');
@@ -85,7 +95,7 @@ for (const file of ['src/shared/motion.js', 'dist/tdb-motion.js']) {
       'pill motion never animates layout height',
     );
     assert(
-      animations.some(({ keyframes }) => keyframes.some((frame) => 'clipPath' in frame)),
+      animations.some(({ keyframes }) => keyframes.every((frame) => 'clipPath' in frame && 'opacity' in frame)),
       'pill lines reveal through a rounded clip',
     );
     assert(
@@ -102,6 +112,7 @@ for (const file of ['src/shared/motion.js', 'dist/tdb-motion.js']) {
     now += 1000;
     wheel(-100);
     assert.equal(owner.status().state, 3);
+    checkLine(3);
     assert.equal(root.querySelector('[data-tdb-intro-doors]').style.opacity, '0.78');
     assert.equal(prompts.style.opacity, '1', 'reverse scrolling restores both prompts');
     assert.equal(prompts.inert, false);

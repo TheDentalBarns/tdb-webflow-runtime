@@ -18,6 +18,7 @@
       motion = window.TDBMotion.reduced;
     let state = 'closed',
       slidePanel = true,
+      reversible = false,
       trigger,
       saved = [],
       releaseScroll,
@@ -73,7 +74,7 @@
     }
     async function transition(opening) {
       const rev = ++revision;
-      if (!opening && animations.length) {
+      if (!opening && animations.length && !reversible) {
         // Reverse the existing timeline: cancelling would snap to the authored open pose.
         // At the start boundary, reverse()/play() auto-rewind to the end; finish at zero instead.
         animations.forEach((a) => {
@@ -85,6 +86,11 @@
         await Promise.allSettled(animations.map((a) => a.finished));
         return rev === revision;
       }
+      // A page filter owns its panel movement. Keep its shade and scroll lock
+      // for the full slide in either direction, even for very quick reversals.
+      const shadeFrom = reversible && backdrop && animations.length
+        ? getComputedStyle(backdrop).opacity
+        : opening ? 0 : 1;
       stop();
       const duration = motion.matches ? 0 : window.TDBMotion.duration(innerWidth);
       const closed = 'translateX(100%)';
@@ -108,7 +114,7 @@
           : [];
         if (backdrop)
           animations.push(
-            backdrop.animate([{ opacity: opening ? 0 : 1 }, { opacity: opening ? 1 : 0 }], {
+            backdrop.animate([{ opacity: shadeFrom }, { opacity: opening ? 1 : 0 }], {
               duration: slidePanel
                 ? Math.min(
                     duration,
@@ -124,12 +130,24 @@
       }
       return rev === revision;
     }
-    async function open(source, { animatePanel = true } = {}) {
+    async function open(source, { animatePanel = true, reversibleFilter = false } = {}) {
+      if (state === 'closing' && reversible && reversibleFilter && source === trigger && !animatePanel) {
+        // transition() supersedes the pending close without remounting, moving
+        // focus to the drawer close button, or acquiring a second lock.
+        state = 'opening';
+        trigger.setAttribute('aria-expanded', 'true');
+        if (await transition(true)) {
+          stop();
+          state = 'open';
+        }
+        return;
+      }
       if (state !== 'closed') return;
       active?.close(true);
       active = api;
       trigger = source;
       slidePanel = animatePanel;
+      reversible = !animatePanel && reversibleFilter;
       state = 'opening';
       lift();
       root.hidden = false;
