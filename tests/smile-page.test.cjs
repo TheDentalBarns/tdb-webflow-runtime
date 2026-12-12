@@ -1237,6 +1237,49 @@ test('native before/after previews become sliders without adding image layers, a
   }
 });
 
+test('cached CMS photos reveal once when load races decode and keep their responsive sources', async () => {
+  const x = setup({ nativePreview: true });
+  try {
+    const photo = x.d.querySelector('[data-smile-grid-photo]');
+    const image = photo.querySelector('[data-tdb-sg-image]');
+    const before = photo.querySelector('[data-smile-before-image]');
+    const changes = [];
+    const observer = new x.w.MutationObserver(records => changes.push(...records));
+    observer.observe(photo, { subtree: true, attributes: true, attributeFilter: ['src', 'srcset', 'sizes'] });
+    Object.defineProperties(image, { complete: { value: true }, naturalWidth: { value: 1080 } });
+    const decodes = [];
+    image.decode = () => new Promise(resolve => decodes.push(resolve));
+    await x.w.TDBSmilePage.mount();
+    assert.equal(photo.dataset.smileImageReady, 'false');
+    image.dispatchEvent(new x.w.Event('load'));
+    for (const resolve of decodes.reverse()) {
+      resolve();
+      await tick();
+    }
+    observer.disconnect();
+    assert.equal(photo.dataset.smileImageReady, 'true');
+    assert.equal(changes.length, 0);
+    for (const layer of [image, before])
+      assert.equal(x.animations.filter(animation => animation.node === layer).length, 1);
+  } finally { x.close(); }
+});
+
+test('both sets of tabs wait for the collection before showing a single active view', async () => {
+  const x = galleryWithSaves({ display: '#smiles=001.002' });
+  try {
+    const views = [...x.d.querySelectorAll('.smile-tools_views')];
+    assert.equal(views.length, 2);
+    for (const view of views) assert.ok(view.hasAttribute('inert'));
+    await x.w.TDBSmilePage.mount();
+    for (const view of views) {
+      assert.ok(!view.hasAttribute('inert'));
+      const selected = [...view.querySelectorAll('[aria-pressed="true"]')];
+      assert.deepEqual(selected.map(n => n.dataset.smileAction), ['shared']);
+      assert.equal(selected[0].hidden, false);
+    }
+  } finally { x.close(); }
+});
+
 test('saved filtering finishes before content is revealed; photo frames, labels and fact icons never fade', async () => {
   const x = setup({ nativePreview: true, saved: { treatments: ['bonding'] } });
   try {

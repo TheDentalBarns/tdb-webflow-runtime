@@ -46,6 +46,8 @@ html[data-smile-display="before-after"] .smile-grid_label-before{top:calc(50% - 
 [data-smile-comparison]:focus,[data-smile-comparison]:focus-within{outline:none;box-shadow:none}
 .smile-comparison_before,.smile-comparison_after{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none}
 .smile-comparison_before{z-index:1;clip-path:inset(0 calc(100% - var(--smile-reveal,50%)) 0 0)}
+/* Keep each half on its side of the divider throughout the grid fade. */
+[data-smile-grid-photo][data-smile-comparison] :is(.smile-grid_image,.smile-comparison_after){clip-path:inset(0 0 0 var(--smile-reveal,50%))}
 .smile-comparison_after{z-index:0}
 .smile-comparison_before img,.smile-comparison_after img{position:absolute;top:0;left:0;width:100%;height:200%;max-width:none;object-fit:fill;pointer-events:none}
 .smile-comparison_after img{top:-100%}
@@ -105,7 +107,7 @@ html[data-smile-display="before-after"] .smile-grid_label-before{top:calc(50% - 
 }
 
 /* Webflow reserves the controls, icon slots, rules and dialog at each breakpoint. */
-:is(.smile-tools_row,.smile-tools_views,.smile-saved):not([inert]){opacity:1}
+:is(.smile-tools_row,.smile-saved):not([inert]){opacity:1}
 :is(.smile-tools_row,.smile-tools_notice,.smile-tools_button,.smile-share_feedback)[hidden]{display:none!important}
 [data-smile-page-stage][data-smile-pending] :is(.smile-tools_row,.smile-saved){pointer-events:none;opacity:0}
 .smile-saved_actions .smile-tools_button:not([hidden]){display:inline-flex}
@@ -114,9 +116,11 @@ html[data-smile-display="before-after"] .smile-grid_label-before{top:calc(50% - 
 .smile-tools_button[aria-pressed=true] .smile-tools_icon{fill:currentColor}
 .smile-tools_button:focus-visible,.smile-share :is(a,button):focus-visible{outline:2px solid currentColor;outline-offset:2px}
 @media(hover:hover){.smile-tools_button:hover{opacity:.68}}
-.smile-tools_indicator{transform:scaleX(0);transition:transform .3s}
-.smile-tools_views [aria-pressed=true]{color:#222}
-.smile-tools_views [aria-pressed=true] .smile-tools_indicator{transform:scaleX(1)}
+/* Designer shows both labels with no line. Only the resolved view draws one. */
+.smile-tools_views .smile-tools_button[data-smile-action=shared]:not([hidden]){display:inline-flex}
+.smile-tools_views:not([inert]) [aria-pressed=true]{color:#222}
+.smile-tools_views:not([inert]) [aria-pressed=true] .smile-tools_indicator{opacity:1;animation:tdb-smile-underline .3s ease both}
+@keyframes tdb-smile-underline{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 :is([data-smile-view-results],[data-smile-filter-apply])[data-empty-saved] .smile-filter_action-label{display:none!important}
 :is([data-smile-view-results],[data-smile-filter-apply])[data-empty-saved]::after{content:"View saved"}
 @media(max-width:767px){
