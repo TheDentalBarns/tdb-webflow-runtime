@@ -1,4 +1,4 @@
-/* Smile Gallery v2.2.0. Native CMS grid, review-style filters, comparisons and shared motion. */
+/* Smile Gallery v2.2.1. Native CMS grid, review-style filters, comparisons and shared motion. */
 (() => {
   'use strict';
   if (window.TDBSmilePage) return;
@@ -95,6 +95,13 @@
         if (!byCode.get(code)) return;
         this.refresh();
         if (!codes.delete(code)) codes.add(code);
+        this.save();
+      },
+      clear() {
+        codes.clear();
+        this.save();
+      },
+      save() {
         try {
           if (codes.size) localStorage.setItem(savedKey, JSON.stringify([...codes]));
           else localStorage.removeItem(savedKey);
@@ -142,8 +149,16 @@
   function shareSmiles(host, item, codes) {
     // A link only includes the selected public references. Never inherit campaign
     // query strings, a visitor's filters or their other favourites.
-    const url = new URL('/smile-gallery', location.origin);
-    url.hash = item ? 'smile=' + item.code : 'smiles=' + codes.join('.');
+    const group = item ? 'smile' : 'smiles';
+    const ids = item ? item.code : codes.join('.');
+    const direct = new URL('/smile-gallery', location.origin);
+    direct.hash = group + '=' + ids;
+    // The existing preview feed is mounted on staging only. A fragment alone
+    // never reaches the link preview crawler. Keep email links direct.
+    const url =
+      location.hostname === 'dentalbarns.webflow.io' && (!codes || codes.length <= 100)
+        ? new URL('/tdb-content/' + group + '/' + ids, location.origin)
+        : direct;
     const title = item ? item.title : 'My saved smiles';
     const facts = item
       ? [item.clinician, item.price, item.duration].filter(Boolean).join(' · ')
@@ -155,17 +170,40 @@
     const sheet = document.createElement('dialog');
     sheet.className = 'smile-share';
     sheet.setAttribute('aria-labelledby', 'smile-share-title');
+    // WhatsApp mark from Simple Icons. Reuse the site's own close and mail glyphs.
     sheet.innerHTML =
-      '<div class="smile-share_body"><div class="smile-share_top"><span></span><button type="button">Close</button></div><h3 id="smile-share-title"></h3><p></p><p></p><div class="smile-share_choices"><a target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">WhatsApp</a></div><div role="status"></div></div>';
+      '<div class="smile-share_body"><div class="smile-share_top"><span></span>' +
+      '<button class="tdb-drawer_close" type="button" aria-label="Close share options"><span aria-hidden="true" class="tdb-drawer_close-icon"></span></button></div>' +
+      '<div class="smile-share_preview"><div><h3 id="smile-share-title"></h3><p></p><p></p></div></div>' +
+      '<div class="smile-share_choices"><a class="smile-tools_button" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>WhatsApp</a></div>' +
+      '<a class="smile-tools_button smile-share_email">Share with The Dental Barns</a><div role="status"></div></div>';
+    if (item) {
+      const image = document.createElement('img');
+      image.alt = item.image.alt || 'Before and after';
+      image.src = item.image.src;
+      sheet.querySelector('.smile-share_preview').prepend(image);
+    }
     sheet.querySelector('span').textContent = item ? 'Share this smile' : 'Share collection';
     sheet.querySelector('h3').textContent = title;
     const [treatment, details] = sheet.querySelectorAll('p');
     treatment.textContent = summary;
     details.textContent = item
       ? facts
-      : 'Anyone with this link can view these smiles. Changes you make later stay on this device.';
+      : 'Anyone with the link can view this selection without signing in. Later changes stay private.';
     sheet.querySelector('a').href =
       'https://wa.me/?text=' + encodeURIComponent(text + '\n' + url.href);
+    const greeting = item
+      ? 'I’d like to discuss this smile.'
+      : 'I’d like to discuss these saved smiles.';
+    sheet.querySelector('.smile-share_email').href =
+      'mailto:smiles@thedentalbarns.com?subject=' +
+      encodeURIComponent('Smile Gallery — ' + title) +
+      '&body=' +
+      encodeURIComponent(
+        ['Hello The Dental Barns,', '', greeting, '', text, direct.href]
+          .join('\n')
+          .replace(/\n/g, '\r\n'),
+      );
     const choices = sheet.querySelector('.smile-share_choices');
     const feedback = sheet.querySelector('[role="status"]');
     const manualCopy = () => {
@@ -178,11 +216,21 @@
       field.select();
     };
     const copy = control('copy', 'Copy link');
+    copy.setAttribute('aria-live', 'polite');
+    let resetCopy;
     choices.append(copy);
     copy.onclick = async () => {
       try {
         await navigator.clipboard.writeText(url.href);
-        feedback.textContent = 'Link copied';
+        if (!sheet.open) return;
+        clearTimeout(resetCopy);
+        feedback.replaceChildren();
+        copy.textContent = 'Copied';
+        copy.classList.add('is-copied');
+        resetCopy = setTimeout(() => {
+          copy.classList.remove('is-copied');
+          copy.textContent = 'Copy link';
+        }, 2200);
       } catch {
         manualCopy();
       }
@@ -204,7 +252,10 @@
       if (event.target === sheet) sheet.close();
     };
     sheet.onkeydown = (event) => event.stopPropagation();
-    sheet.onclose = () => sheet.remove();
+    sheet.onclose = () => {
+      clearTimeout(resetCopy);
+      sheet.remove();
+    };
     host.append(sheet);
     sheet.showModal();
   }
@@ -558,11 +609,19 @@
       }
       const collection = document.createElement('div');
       collection.className = 'smile-saved';
-      collection.hidden = true;
-      collection.innerHTML = '<div><h3 tabindex="-1"></h3><p></p></div>';
+      collection.innerHTML =
+        '<div><h3 tabindex="-1"></h3><p></p></div><div class="smile-saved_actions"></div>';
+      const viewSaved = control('saved', 'Saved smiles', 'heart');
       const viewAll = control('all', 'All smiles');
-      const shareList = control('collection', 'Share collection', 'share');
-      collection.append(shareList, viewAll);
+      const shareList = control('collection', 'Share', 'share');
+      shareList.setAttribute('aria-label', 'Share collection');
+      const suffix = document.createElement('span');
+      suffix.textContent = 'collection';
+      shareList.append(suffix);
+      const clearList = control('clear', 'Clear saved');
+      const cancelClear = control('cancel-clear', 'Cancel');
+      let confirming = false;
+      collection.lastElementChild.append(viewSaved, shareList, cancelClear, clearList, viewAll);
       stage.prepend(collection);
       cleanup.push(() => {
         for (const node of [page, drawerPanel]) node.querySelector('dialog.smile-share')?.remove();
@@ -977,30 +1036,47 @@
           'Share smile ' + item.code + ' — ' + item.title,
         );
       };
-      const paintCollection = () => {
-        collection.hidden = scope === 'all';
-        if (collection.hidden) return;
+      const paintCollection = (confirmClear = false) => {
+        const all = scope === 'all';
         const personal = scope === 'saved';
         const count = personal ? favourites.codes.size : shared.size;
-        collection.querySelector('h3').textContent = count
-          ? (personal ? 'My saved smiles' : 'Shared smiles') + ' (' + count + ')'
+        confirming = confirmClear && personal && count > 0;
+        const title = collection.querySelector('h3');
+        const hint = collection.querySelector('p');
+        if (all) {
+          const label = chosen.size || clinician || gender ? 'Matching smiles' : 'All smiles';
+          title.textContent = label + ' (' + cases.length + ')';
+          hint.textContent = 'Tap a heart to save smiles for your consultation.';
+        } else if (!count) {
+          title.textContent = personal ? 'No saved smiles yet' : 'Smiles unavailable';
+          hint.textContent = personal
+            ? 'Tap a heart in the gallery to save a smile here.'
+            : 'Explore the gallery to see our current smiles.';
+        } else {
+          title.textContent = (personal ? 'My saved smiles' : 'Shared smiles') + ' (' + count + ')';
+          if (confirming) hint.textContent = 'Remove all saved smiles from this browser?';
+          else if (!cases.length) hint.textContent = 'No smiles here match your filters.';
+          else if (!personal)
+            hint.textContent = 'Tap a heart to keep a smile in your own collection.';
+          else
+            hint.textContent = favourites.temporary
+              ? 'Saved only while this page is open. Copy a link to keep them.'
+              : 'Saved in this browser. Share to open on another device.';
+        }
+        viewSaved.hidden = !all;
+        viewSaved.lastChild.textContent = 'Saved smiles (' + favourites.codes.size + ')';
+        shareList.hidden = !personal || !count || confirming;
+        clearList.hidden = all || !count;
+        clearList.textContent = confirming
+          ? 'Yes, clear all'
           : personal
-            ? 'No saved smiles yet'
-            : 'This selection is no longer available';
-        collection.querySelector('p').textContent = !count
-          ? personal
-            ? 'Tap the heart on a smile to keep it here for your consultation.'
-            : 'Explore the gallery to see our current smiles.'
-          : !cases.length
-            ? 'No smiles in this collection match your filters.'
-            : !personal
-              ? 'Tap a heart to add a smile to your own collection.'
-              : favourites.temporary
-                ? 'These smiles are available only while this page stays open. Copy a link to keep them.'
-                : 'Saved in this browser. Share a link to open your collection on another device.';
-        shareList.hidden = !personal || !count;
-        viewAll.dataset.resetSelection = String(Boolean(count && !cases.length));
-        viewAll.textContent = count && !cases.length ? 'Clear filters' : 'All smiles';
+            ? 'Clear saved'
+            : 'Clear shared';
+        cancelClear.hidden = !confirming;
+        viewAll.hidden = all || confirming;
+        viewAll.dataset.resetSelection = String(Boolean(!all && count && !cases.length));
+        viewAll.textContent =
+          viewAll.dataset.resetSelection === 'true' ? 'Clear filters' : 'All smiles';
       };
       cleanup.push(() => outgoingCaseNodes.forEach((node) => node.remove()));
       // Keep the same cream gutter between images as at the sides of the drawer.
@@ -1268,21 +1344,25 @@
       async function select(form, closeFilter = false) {
         const selection = draft(form),
           token = ++renderRevision,
+          switching = selection.scope !== scope,
           changed = selection.display !== mode,
           fromHeight = stage.getBoundingClientRect().height;
         heightChange?.abort();
         const transition = new AbortController();
         heightChange = transition;
         selecting = true;
-        if (closeFilter) filters.set(false);
+        const fromPage = closeFilter && filteringFromPage && switching;
+        if (closeFilter && !fromPage) filters.set(false);
         await Promise.all([
+          fromPage ? drawer.close() : null,
           fadeContents(1, 0, fadeOut),
-          !drawerRoot.hidden
+          !drawerRoot.hidden && !filteringFromPage
             ? animate(drawerPhoto, [{ opacity: 1 }, { opacity: 0 }], fadeOut)
             : null,
         ]);
         if (signal.aborted || token !== renderRevision) return;
         stage.dataset.smilePending = 'true';
+        if (fromPage) ensureResultsVisible();
         chosen = selection.treatments;
         scope = selection.scope;
         clinician = selection.clinician;
@@ -1304,7 +1384,11 @@
         if (gender) destination.searchParams.set('gender', gender);
         else destination.searchParams.delete('gender');
         history.replaceState(history.state, '', destination.href);
-        const settled = await motion.resizeHeight(stage, fromHeight, { signal: transition.signal });
+        // Switching collections can remove dozens of screens of cards. Keep the
+        // header in place and fade the content without animating the whole page.
+        const settled =
+          switching ||
+          (await motion.resizeHeight(stage, fromHeight, { signal: transition.signal }));
         if (signal.aborted || token !== renderRevision) return;
         selecting = false;
         if (!settled) return;
@@ -1328,11 +1412,7 @@
           if (form === embedded) select(form);
         });
       }
-      listen(apply, 'click', async () => {
-        const followResults = filteringFromPage && scopes.get(panel).dataset.scope !== scope;
-        await select(panel, true);
-        if (followResults && !signal.aborted) scrollToResults();
-      });
+      listen(apply, 'click', () => select(panel, true));
       listen(embedded.querySelector('[data-smile-view-results]'), 'click', (event) => {
         event.preventDefault();
         // Do not let Webflow's delegated anchor handler scroll again without
@@ -1356,14 +1436,41 @@
         drawer.open(source);
       };
       const scrollToResults = () => stage.scrollIntoView?.({ block: 'start', behavior: 'instant' });
-      listen(viewAll, 'click', async () => {
-        await switchGroup(embedded, viewAll.dataset.resetSelection === 'true' ? scope : 'all');
-        scrollToResults();
-        cases[0]?.node
-          .querySelector(
-            '.smile-comparison_open,[data-smile-grid-photo]:not([data-smile-comparison])',
-          )
-          ?.focus({ preventScroll: true });
+      const ensureResultsVisible = () => {
+        const bounds = collection.getBoundingClientRect();
+        const clearance = parseFloat(getComputedStyle(stage).scrollMarginTop) || 0;
+        if (bounds.top < clearance - 1 || bounds.bottom > innerHeight) scrollToResults();
+      };
+      const showCollection = async (group) => {
+        dismiss();
+        await switchGroup(embedded, group);
+        if (!signal.aborted && !selecting)
+          collection.querySelector('h3').focus({ preventScroll: true });
+      };
+      listen(viewAll, 'click', () =>
+        showCollection(viewAll.dataset.resetSelection === 'true' ? scope : 'all'),
+      );
+      listen(viewSaved, 'click', () => showCollection('saved'));
+      listen(cancelClear, 'click', () => {
+        paintCollection();
+        clearList.focus({ preventScroll: true });
+      });
+      listen(clearList, 'click', async () => {
+        if (selecting) return;
+        dismiss();
+        if (scope === 'shared') {
+          shared.clear();
+          return showCollection('all');
+        }
+        if (scope !== 'saved') return;
+        if (!confirming) {
+          paintCollection(true);
+          cancelClear.focus({ preventScroll: true });
+          return;
+        }
+        favourites.clear();
+        await refreshSaved();
+        if (!signal.aborted) viewAll.focus({ preventScroll: true });
       });
       listen(shareList, 'click', () => shareSmiles(page, null, [...favourites.codes]));
       const refreshSaved = async (changed) => {
@@ -1374,7 +1481,8 @@
           if (scopes.get(form).dataset.scope === 'saved') updateCount(form);
           else showSavedCount(form);
         }
-        if (scope !== 'saved' || selecting) return;
+        if (selecting) return;
+        if (scope !== 'saved') return paintCollection();
         const leaving = changed && !favourites.codes.has(changed.code);
         const fromGrid = drawerRoot.hidden;
         const oldIndex = cases.indexOf(changed);
@@ -1388,18 +1496,30 @@
           const row = rows.get(cases[Math.min(oldIndex, cases.length - 1)]);
           (row?.firstElementChild || viewAll).focus({ preventScroll: true });
         }
-        await motion.resizeHeight(stage, fromHeight, { signal: transition.signal });
-        if (leaving && !cases.length && !signal.aborted) scrollToResults();
+        if (cases.length)
+          await motion.resizeHeight(stage, fromHeight, { signal: transition.signal });
+        if (leaving && !cases.length && !signal.aborted) ensureResultsVisible();
         if (!signal.aborted) updateDock();
       };
       const notice = document.createElement('div');
       notice.className = 'smile-tools_notice';
       notice.setAttribute('role', 'status');
       notice.hidden = true;
-      let noticeTimer;
-      const dismiss = () => {
+      let noticeTimer,
+        noticeRevision = 0;
+      const dismiss = async (fade = false) => {
+        const revision = ++noticeRevision;
         clearTimeout(noticeTimer);
-        notice.hidden = true;
+        if (fade && !notice.hidden)
+          await animate(
+            notice,
+            [
+              { opacity: 1, translate: '0 0' },
+              { opacity: 0, translate: '0 .5rem' },
+            ],
+            fadeOut,
+          );
+        if (revision === noticeRevision) notice.hidden = true;
       };
       cleanup.push(() => {
         dismiss();
@@ -1437,20 +1557,26 @@
         if (added) notice.append(control('show-saved', 'View saved'));
         host.append(notice);
         notice.hidden = false;
-        animate(notice, [{ opacity: 0 }, { opacity: 1 }], fadeOut);
-        noticeTimer = setTimeout(dismiss, 3800);
+        animate(
+          notice,
+          [
+            { opacity: 0, translate: '0 .65rem' },
+            { opacity: 1, translate: '0 0' },
+          ],
+          fadeIn,
+        );
+        noticeTimer = setTimeout(() => dismiss(true), 3800);
       };
       listen(notice, 'click', async (event) => {
         if (!event.target.closest('button')) return;
         dismiss();
         if (!drawerRoot.hidden) await drawer.close();
         if (signal.aborted) return;
-        await switchGroup(embedded, 'saved');
-        scrollToResults();
-        collection.querySelector('h3').focus({ preventScroll: true });
+        ensureResultsVisible();
+        await showCollection('saved');
       });
       listen(notice, 'focusin', () => clearTimeout(noticeTimer));
-      listen(notice, 'focusout', dismiss);
+      listen(notice, 'focusout', () => dismiss());
       listen(drawerActions, 'click', act);
       listen(window, 'storage', (event) => {
         if (event.key !== savedKey && event.key !== null) return;
@@ -1562,7 +1688,7 @@
     }
   }
   window.TDBSmilePage = Object.freeze({
-    version: '2.2.0',
+    version: '2.2.1',
     mount,
     destroy() {
       instance?.destroy();

@@ -644,10 +644,10 @@
       "sources": [
         "src/smile-gallery/standalone.js"
       ],
-      "sha256": "d265295a8c402d7c1e6ef03025480cd9ed80ea9deab754a04656ef4cd7a7f5dc",
-      "raw": 34435,
-      "gzip": 11716,
-      "brotli": 10455
+      "sha256": "2cd76233277353f5eddeb70056b627213767675e2b90b999b91522c720d32d0b",
+      "raw": 37964,
+      "gzip": 13199,
+      "brotli": 11684
     },
     "dist/tdb-start.min.js": {
       "sources": [

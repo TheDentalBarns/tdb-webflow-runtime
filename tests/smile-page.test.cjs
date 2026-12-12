@@ -298,10 +298,17 @@ test('the exact smile beats stale filters, and sharing keeps the case details wh
     x.action('share','[data-smile-case-drawer]').click();
     const message = new URL(x.d.querySelector('dialog a').href).searchParams.get('text');
     assert.match(message,/Aligners\nDr A · From £3,000 · 2 hours/);
-    assert.ok(message.endsWith('https://dentalbarns.webflow.io/smile-gallery#smile=001'));
+    assert.ok(message.endsWith('https://dentalbarns.webflow.io/tdb-content/smile/001'));
+    assert.equal(x.d.querySelector('dialog .smile-share_preview img').src,'https://cdn.prod.website-files.com/smile-A.webp');
+    assert.ok(x.d.querySelector('dialog .tdb-drawer_close .tdb-drawer_close-icon'));
+    assert.ok(x.d.querySelector('dialog a[href^="https://wa.me/"] svg'));
+    const mail = new URL(x.d.querySelector('dialog .smile-share_email').href);
+    assert.equal(mail.protocol,'mailto:');
+    assert.equal(mail.pathname,'smiles@thedentalbarns.com');
+    assert.ok(mail.searchParams.get('body').endsWith('https://dentalbarns.webflow.io/smile-gallery#smile=001'));
     assert.doesNotMatch(message,/utm_source|treatments=|cdn\./);
     x.action('copy').click(); await tick();
-    assert.equal(x.d.querySelector('dialog input').value,'https://dentalbarns.webflow.io/smile-gallery#smile=001');
+    assert.equal(x.d.querySelector('dialog input').value,'https://dentalbarns.webflow.io/tdb-content/smile/001');
     assert.equal(x.w.localStorage.length,0);
   } finally { x.close(); }
 });
@@ -318,10 +325,66 @@ test('shared links are snapshots, separate from local hearts, and ignore retired
     assert.equal(x.results(),'BA');
     x.action('collection').click();
     const message = new URL(x.d.querySelector('dialog a').href).searchParams.get('text');
-    assert.ok(message.endsWith('#smiles=002.001'));
+    assert.ok(message.endsWith('/tdb-content/smiles/002.001'));
+    const mail = new URL(x.d.querySelector('dialog .smile-share_email').href);
+    assert.equal(mail.pathname, 'smiles@thedentalbarns.com');
+    assert.ok(mail.searchParams.get('body').endsWith('https://dentalbarns.webflow.io/smile-gallery#smiles=002.001'));
     x.w.localStorage.removeItem('tdb-saved-smiles-v1');
     x.w.dispatchEvent(new x.w.StorageEvent('storage',{key:'tdb-saved-smiles-v1'})); await tick();
     assert.equal(x.results(),'');
+  } finally { x.close(); }
+});
+
+test('the collection header stays mounted and clearing a shared view leaves personal saves intact', async () => {
+  const x = galleryWithSaves({display:'#smiles=001.003'});
+  try {
+    x.w.localStorage.setItem('tdb-saved-smiles-v1','["002"]');
+    await x.w.TDBSmilePage.mount();
+    const header = x.d.querySelector('.smile-saved');
+    const stage = x.d.querySelector('[data-smile-page-stage]');
+    let scrolls = 0;
+    stage.scrollIntoView = () => scrolls++;
+    assert.equal(x.action('clear','.smile-saved').textContent,'Clear shared');
+    x.action('clear','.smile-saved').click(); await tick();
+    assert.equal(x.results(),'BCA');
+    assert.ok(x.action('shared','[data-smile-embedded-filter]').hidden);
+    assert.equal(x.w.localStorage.getItem('tdb-saved-smiles-v1'),'["002"]');
+    assert.ok(!header.hidden && header.isConnected);
+    assert.equal(header.querySelector('h3').textContent,'All smiles (3)');
+    x.action('saved','.smile-saved').click(); await tick();
+    assert.equal(x.results(),'B');
+    assert.equal(header.querySelector('h3').textContent,'My saved smiles (1)');
+    x.action('all','.smile-saved').click(); await tick();
+    assert.equal(x.results(),'BCA');
+    assert.ok(!header.hidden && header.isConnected);
+    assert.equal(scrolls,0);
+  } finally { x.close(); }
+});
+
+test('copy confirms in place and clearing a personal list needs confirmation', async () => {
+  const x = galleryWithSaves();
+  try {
+    x.w.localStorage.setItem('tdb-saved-smiles-v1','["002","001"]');
+    let copied;
+    Object.defineProperty(x.w.navigator,'clipboard',{value:{writeText:async value=>{copied=value;}}});
+    await x.w.TDBSmilePage.mount();
+    x.action('saved','.smile-saved').click(); await tick();
+    x.action('collection').click();
+    x.action('copy').click(); await tick();
+    assert.equal(copied,'https://dentalbarns.webflow.io/tdb-content/smiles/002.001');
+    assert.equal(x.action('copy').textContent,'Copied');
+    assert.equal(x.d.querySelector('dialog [role=status]').textContent,'');
+    x.d.querySelector('dialog .tdb-drawer_close').click();
+    assert.equal(x.d.querySelector('dialog.smile-share'),null);
+    x.action('clear','.smile-saved').click();
+    assert.equal(x.results(),'BA');
+    x.action('cancel-clear').click();
+    assert.equal(x.w.localStorage.getItem('tdb-saved-smiles-v1'),'["002","001"]');
+    x.action('clear','.smile-saved').click();
+    x.action('clear','.smile-saved').click(); await tick();
+    assert.equal(x.w.localStorage.getItem('tdb-saved-smiles-v1'),null);
+    assert.equal(x.results(),'');
+    assert.match(x.d.querySelector('.smile-saved h3').textContent,/No saved/);
   } finally { x.close(); }
 });
 
