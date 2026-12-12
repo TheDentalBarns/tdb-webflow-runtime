@@ -100,9 +100,14 @@ function prepareFormsLoader() {
         if (!form.isConnected) return;
         // requestSubmit preserves native validation, submitter values and Webflow.
         // Never use form.submit(), which bypasses those owners.
-        if (submitter?.isConnected && submitter.form === form && !submitter.disabled)
-          form.requestSubmit(submitter);
-        else form.requestSubmit();
+        const button =
+          submitter?.isConnected && submitter.form === form && !submitter.disabled
+            ? submitter
+            : null;
+        if (typeof form.requestSubmit === 'function') {
+          if (button) form.requestSubmit(button);
+          else form.requestSubmit();
+        } else (button || form.querySelector('[type="submit"]:not(:disabled)'))?.click();
       })
       .catch(() => showFailure(form))
       .finally(() => {

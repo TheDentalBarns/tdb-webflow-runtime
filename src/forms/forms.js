@@ -26,7 +26,7 @@
     );
   }
 
-  function requiredFieldsAreComplete(form) {
+  function requiredFieldsAreComplete(form, pair) {
     const requiredFields = Array.from(
       form.querySelectorAll('input[required], select[required], textarea[required]'),
     ).filter((field) => !field.disabled);
@@ -34,6 +34,9 @@
     const checkedGroups = new Set();
 
     for (const field of requiredFields) {
+      // On the campaign, validate the two contact fields on activation. A silent
+      // autofill can complete either one without an input/change event.
+      if (field === pair?.phone || field === pair?.mail) continue;
       if (field.type === 'checkbox' || field.type === 'radio') {
         const groupKey = `${field.type}:${field.name || field.id || 'unnamed'}`;
         if (checkedGroups.has(groupKey)) continue;
@@ -56,7 +59,8 @@
 
     if (!submitButton) return;
 
-    const enabled = requiredFieldsAreComplete(form);
+    const pair = window.TDBVIPContact?.bind(form);
+    const enabled = !form.hasAttribute('data-tdb-sending') && requiredFieldsAreComplete(form, pair);
     submitButton.classList.toggle('submit-enabled', enabled);
     submitButton.disabled = !enabled;
   }

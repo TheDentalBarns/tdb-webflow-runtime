@@ -1,0 +1,7 @@
+/* Inline only on the VIP campaign template. */
+@media(max-width:991px){
+  :is(#vip-inline-form,#email-form,#vip-drawer-form) :is(input[type=text],input[type=tel],input[type=email],select){font-size:max(16px,1rem)!important}
+}
+[data-contact-help]:not([hidden]),[data-vip-retry]{font-size:14px;line-height:1.4;margin:.25rem 0 .65rem;text-align:left}
+[data-contact-help][role=alert]{color:inherit;font-weight:600}
+[data-contact-help] button{background:none;color:inherit;text-decoration:underline;font:inherit;padding:.35rem 0;cursor:pointer}

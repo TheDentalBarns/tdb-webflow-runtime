@@ -165,10 +165,10 @@
       "sources": [
         "src/forms/forms.js"
       ],
-      "sha256": "e01f0d00633b451f94a5e4de8913973abaf4be2a6b1333e1b7af5d70284f7eb2",
-      "raw": 2378,
-      "gzip": 1082,
-      "brotli": 917
+      "sha256": "3e9ec592495f7f71ae5837279a1bef1e19d69b4bfa8f5e4277887c45c089ebbd",
+      "raw": 2480,
+      "gzip": 1137,
+      "brotli": 970
     },
     "dist/tdb-foundation.js": {
       "sources": [
@@ -599,10 +599,10 @@
         "src/runtime/home-scroll-test.js",
         "src/runtime/runtime.js"
       ],
-      "sha256": "3c20490761e12ecbf7412cfc12765c0382f4d95b67de2959db2e05df9eaf520b",
-      "raw": 96412,
-      "gzip": 26325,
-      "brotli": 22669
+      "sha256": "508a521ecd34f0749656a109e05cb0f012133a6c1e94b2726fde62260d03038f",
+      "raw": 96536,
+      "gzip": 26368,
+      "brotli": 22708
     },
     "dist/tdb-service-awards.js": {
       "sources": [
@@ -774,10 +774,10 @@
       "sources": [
         "src/vip-drawer/content.js"
       ],
-      "sha256": "c5322b370a95f8b2b5ce941dae85525826efd02c71409cce876b26e66cbcf939",
-      "raw": 7911,
-      "gzip": 2825,
-      "brotli": 2287
+      "sha256": "cd437039bea056af6457a6a57c8a71613d6624ef4d1c5dfa42de18c618d78483",
+      "raw": 7988,
+      "gzip": 2858,
+      "brotli": 2318
     },
     "dist/tdb-vip-drawer.js": {
       "sources": [
@@ -792,13 +792,14 @@
     },
     "dist/tdb-vip-form.js": {
       "sources": [
+        "src/forms/vip-contact.js",
         "src/forms/forms.js",
         "src/forms/vip-form.js"
       ],
-      "sha256": "e258d1b114c886c0ec0b3a954f1ac2dc3e102b39afc67792daaeb61729dc3d76",
-      "raw": 11098,
-      "gzip": 3973,
-      "brotli": 3466
+      "sha256": "0d95047134c37c19f8c8bd1c76efcfb4ba98cb41af366fae2d213b1e35ccac8f",
+      "raw": 17133,
+      "gzip": 6076,
+      "brotli": 5360
     },
     "dist/tdb-vip-join.js": {
       "sources": [

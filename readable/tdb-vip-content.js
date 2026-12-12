@@ -94,6 +94,7 @@
     window.TDBVIPForm?.refresh();
     window.TDBForms?.refresh(body);
     drawer.setAttribute('data-tdb-vip-content-ready', '');
+    if (window.TDBVIPGuard) window.dispatchEvent(new Event('tdb:vip-contact-ready'));
     return body;
   }
 

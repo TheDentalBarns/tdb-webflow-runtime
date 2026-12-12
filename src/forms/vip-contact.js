@@ -1,0 +1,211 @@
+/* Deferred VIP contact rules. Only the existing Webflow handler sends data. */
+(() => {
+  'use strict';
+  if (!/^\/vip\/[^/]+\/?$/i.test(location.pathname) || window.TDBVIPContact) return;
+  const ready = (value, extra = {}) => ({ kind: 'ready', value, ...extra });
+  const issue = (kind, reason) => ({ kind, reason });
+  function mobile(raw) {
+    if (typeof raw !== 'string' || raw.length > 256) return issue('review', 'not-a-short-string');
+    if (/[\n\r]/.test(raw)) return issue('fix', 'one-number');
+    let s = raw.replace(/[\u200b\u200e\u200f\u2066-\u2069\ufeff]/g, '').trim();
+    if (!s) return issue('fix', 'missing');
+    s = s
+      .replace(/[\uff10-\uff19\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) & 15))
+      .replace(/\uff0b/g, '+')
+      .replace(/[\u2010-\u2015\u2212]/g, '-')
+      .replace(/\s+/g, '');
+    if (/^\+\+/.test(s)) return issue('fix', 'check-digits');
+    if (/^\+(?!44)|^00(?!44)/.test(s)) return issue('alternative', 'international');
+    if (/^(?:\+44|0044|44)?(?:\(0\)|0)?[12]/.test(s)) return issue('alternative', 'non-mobile');
+    if (!/^[+\d().-]+$/.test(s) || /(?:^[-.]|[-.]$|[.-]{2}|[+][.-])/.test(s))
+      return issue('fix', 'check-digits');
+    s = s.replace(/[.-]/g, '').replace(/^\((\+44|0044|44)\)/, '$1');
+    const international = /^(?:\+44|0044|44)/.test(s);
+    if (international) s = s.replace(/^(?:\+44|0044|44)/, '').replace(/^\(0\)/, '0');
+    s = s.replace(/^\((0?7\d{2,4})\)(\d+)$/, '$1$2');
+    if (!/^0?7\d{9}$/.test(s)) return issue('fix', 'uk-mobile-shape');
+    const national = s.replace(/^0/, '');
+    if (/^70|^76(?!24)/.test(national)) return issue('alternative', 'personal-or-paging');
+    return ready('+44' + national);
+  }
+  // Keep the exact local part. Never guess a mailbox or rewrite a domain typo.
+  const hints = new Map([
+    ['gmial.com', 'gmail.com'],
+    ['gamil.com', 'gmail.com'],
+    ['gmail.con', 'gmail.com'],
+    ['hotmial.com', 'hotmail.com'],
+    ['outlok.com', 'outlook.com'],
+    ['icloud.con', 'icloud.com'],
+  ]);
+  function email(raw) {
+    if (typeof raw !== 'string' || raw.length > 512) return issue('review', 'not-a-short-string');
+    if (/[\r\n]/.test(raw)) return issue('fix', 'one-address');
+    const value = raw.replace(
+      /^[\s\u200b\u200e\u200f\u2066-\u2069\ufeff]+|[\s\u200b\u200e\u200f\u2066-\u2069\ufeff]+$/g,
+      '',
+    );
+    if (!value) return issue('fix', 'missing');
+    if (/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(value))
+      return issue('fix', 'hidden-character-inside');
+    if (/^[^@<>]*<[^<>]+>$|^mailto:/i.test(value)) return issue('fix', 'address-only');
+    const parts = value.split('@');
+    if (parts.length !== 2 || !parts[0] || !parts[1]) return issue('fix', 'one-address');
+    const [local, domain] = parts;
+    if (/[^\x00-\x7f]/.test(value) || local.startsWith('"') || domain.startsWith('['))
+      return issue('review', 'special-mailbox');
+    if (/\s/.test(value)) return issue('fix', 'space-inside');
+    if (local.length > 64 || value.length > 254) return issue('fix', 'length');
+    if (/^\./.test(local) || /\.$/.test(local) || local.includes('..'))
+      return issue('fix', 'dot-position');
+    if (!/^[A-Za-z0-9.!#$%&'*+/=?^_\x60{|}~-]+$/.test(local)) return issue('fix', 'mailbox');
+    const labels = domain.split('.');
+    if (labels.length < 2) return issue('fix', 'complete-public-domain');
+    if (labels.some((d) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(d)))
+      return issue('fix', 'domain');
+    if (/^\d+$/.test(labels[labels.length - 1])) return issue('fix', 'check-public-domain');
+    const hint = hints.get(domain.toLowerCase());
+    return ready(value, hint ? { suggestDomain: hint } : {});
+  }
+
+  const selector = '#vip-inline-form,#vip-drawer-form,#email-form';
+  const fields = new WeakMap();
+  function messages(field) {
+    const id = field.id + '-contact-help';
+    let node = field.parentElement.querySelector('[data-contact-help="' + id + '"]');
+    if (!node) {
+      node = document.createElement('div');
+      node.id = id;
+      node.dataset.contactHelp = id;
+      field.after(node);
+      field.setAttribute(
+        'aria-describedby',
+        [field.getAttribute('aria-describedby'), id].filter(Boolean).join(' '),
+      );
+    }
+    return node;
+  }
+  function clear(field) {
+    const id = field.id + '-contact-help';
+    const node = field.parentElement.querySelector('[data-contact-help="' + id + '"]');
+    if (node) {
+      node.hidden = true;
+      node.replaceChildren();
+      node.removeAttribute('role');
+      field.removeAttribute('aria-invalid');
+    }
+  }
+  function suggest(field) {
+    const suggestion = email(field.value).suggestDomain;
+    if (!suggestion) return;
+    const node = messages(field);
+    node.hidden = false;
+    const change = document.createElement('button');
+    change.type = 'button';
+    change.textContent = 'Did you mean ' + suggestion + '?';
+    change.onclick = () => {
+      if (email(field.value).suggestDomain !== suggestion) return;
+      field.value = field.value.slice(0, field.value.lastIndexOf('@') + 1) + suggestion;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+      field.focus();
+    };
+    node.replaceChildren(change);
+  }
+  function bind(form) {
+    if (!form.matches(selector)) return;
+    const phone = form.querySelector('input[type=tel][name=phone]');
+    const mail = form.querySelector('input[type=email][name=Email]');
+    if (!phone || !mail) return;
+    const previous = fields.get(form);
+    if (previous?.phone === phone && previous.mail === mail) return previous;
+    const pair = { phone, mail };
+    fields.set(form, pair);
+    phone.inputMode = 'tel';
+    mail.spellcheck = false;
+    for (const field of [phone, mail]) {
+      if (
+        !field.labels?.length &&
+        !field.hasAttribute('aria-labelledby') &&
+        !field.hasAttribute('aria-label')
+      )
+        field.setAttribute('aria-label', field === phone ? 'UK mobile number' : 'Email address');
+      field.addEventListener('input', () => {
+        clear(field);
+        if (field === mail) suggest(mail);
+      });
+    }
+    if (!previous)
+      form.addEventListener('reset', () => {
+        const pair = fields.get(form);
+        clear(pair.phone);
+        clear(pair.mail);
+      });
+    return pair;
+  }
+  function show(field, text) {
+    const node = messages(field);
+    field.setAttribute('aria-invalid', 'true');
+    node.setAttribute('role', 'alert');
+    node.hidden = false;
+    node.textContent = text;
+  }
+  function prepare(form) {
+    const pair = bind(form);
+    if (!pair) return false;
+    const { phone, mail } = pair;
+    const a = mobile(phone.value),
+      b = email(mail.value);
+    if (a.kind !== 'ready') {
+      show(phone, 'Enter a UK mobile number, for example 07700 900 123.');
+    } else if (phone.hasAttribute('aria-invalid')) clear(phone);
+    if (b.kind !== 'ready') {
+      const reason = b.reason;
+      const message =
+        reason === 'dot-position'
+          ? 'Check the dots before the @ sign.'
+          : reason === 'space-inside' || reason === 'hidden-character-inside'
+            ? 'Remove spaces or hidden characters inside the email address.'
+            : reason === 'complete-public-domain' || reason === 'domain'
+              ? 'Check the part after @, for example name@example.com.'
+              : reason === 'length'
+                ? 'Check the length of this email address.'
+                : b.kind === 'review'
+                  ? 'Please enter an email address supported by this form.'
+                  : 'Enter one email address, for example name@example.com.';
+      show(mail, message);
+    } else if (mail.hasAttribute('aria-invalid')) clear(mail);
+    const issue = a.kind !== 'ready' ? phone : b.kind !== 'ready' ? mail : null;
+    if (issue) {
+      issue.focus();
+      issue.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+      return false;
+    }
+    if (phone.value !== a.value) phone.value = a.value;
+    if (mail.value !== b.value) mail.value = b.value;
+    return true;
+  }
+
+  // Observe only the synchronous Webflow AJAX request belonging to this dispatch.
+  function watch(form) {
+    const $ = window.jQuery;
+    if (!$?.fn?.on) return;
+    const doc = $(document),
+      endpoint = '/api/v1/form/' + document.documentElement.dataset.wfSite;
+    function release() {
+      form.removeAttribute('data-tdb-sending');
+      form.removeAttribute('aria-busy');
+      window.TDBForms?.refresh(form);
+    }
+    function start(event, xhr, settings) {
+      if (settings.type !== 'POST' || !settings.url?.split('?')[0].endsWith(endpoint)) return;
+      doc.off('ajaxSend', start);
+      form.setAttribute('data-tdb-sending', '');
+      form.setAttribute('aria-busy', 'true');
+      xhr.always(() => setTimeout(release, 0));
+    }
+    doc.on('ajaxSend', start);
+    setTimeout(() => doc.off('ajaxSend', start), 0);
+  }
+  window.TDBVIPContact = Object.freeze({ bind, prepare, watch, mobile, email });
+  window.dispatchEvent(new Event('tdb:vip-contact-ready'));
+})();
