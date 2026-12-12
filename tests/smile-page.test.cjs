@@ -22,7 +22,7 @@ function mountNativeControls(d) {
   d.querySelector('[data-smile-case-description]').insertAdjacentHTML('beforebegin', row);
   for (const group of d.querySelectorAll('[data-smile-filter-group="treatment"]')) {
     group.insertAdjacentHTML('beforebegin', `<div class="smile-tools_views" inert>
-      ${button('all','All smiles')}${button('saved','Saved smiles<span>&nbsp;(<span data-smile-saved-count><span class="review-number_value">0</span></span>)</span>')}${button('shared','Shared')}
+      ${button('all','All smiles')}${button('saved','Saved smiles<span>&nbsp;(<span data-smile-saved-count><span class="smile-filter_count">0</span></span>)</span>')}${button('shared','Shared')}
     </div>`);
   }
   d.querySelector('[data-smile-page-stage]').insertAdjacentHTML('afterbegin', `
@@ -338,9 +338,11 @@ test('both Saved tabs tick only a changed number and preserve the original brack
     const mount = x.w.TDBNativeTicker.mount;
     x.w.TDBNativeTicker.mount = slot => {
       const ticker = mount(slot);
-      if (!slots.includes(slot)) return ticker;
+      const frame = slot.closest('[data-smile-saved-count]');
+      if (!frame) return ticker;
+      assert.equal(slot.className, 'smile-filter_count');
       return { ...ticker, update(value, direction) {
-        calls.push([slots.indexOf(slot), value, direction]);
+        calls.push([slots.indexOf(frame), value, direction]);
         ticker.update(value);
       }};
     };
@@ -359,6 +361,56 @@ test('both Saved tabs tick only a changed number and preserve the original brack
       assert.equal(slot.closest('button').getAttribute('aria-label'),'Saved smiles (0)');
     });
   } finally { x.close(); }
+});
+
+test('View rolls up once at half visibility and cancels the Reviews hold for a new total', async () => {
+  for (const scenario of ['visible', 'filter', 'reduced', 'focus', 'destroy']) {
+    const x = galleryWithSaves();
+    try {
+      const button = x.d.querySelector('[data-smile-view-results]');
+      button.getBoundingClientRect = () => ({top: x.w.innerHeight + 20});
+      x.w.TDBMotion.reviews = {summaryHold: 10};
+      let enter;
+      x.w.IntersectionObserver = class {
+        constructor(callback) { this.callback = callback; }
+        observe(node) {
+          if (node === button)
+            enter = ratio => this.callback([{isIntersecting: !!ratio, intersectionRatio: ratio}]);
+        }
+        disconnect() {}
+      };
+      const calls = [];
+      const mount = x.w.TDBNativeTicker.mount;
+      x.w.TDBNativeTicker.mount = slot => {
+        const ticker = mount(slot);
+        if (!button.contains(slot)) return ticker;
+        return {...ticker, update(value, direction, animate) {
+          calls.push([value, direction, animate]);
+          ticker.update(value);
+        }};
+      };
+      await x.w.TDBSmilePage.mount();
+      assert.equal(button.getAttribute('aria-label'), 'View 3 smiles');
+      assert.deepEqual(calls, [['2', 1, false]]);
+      enter(0.5);
+      enter(0.3);
+      await new Promise(resolve => setTimeout(resolve, 25));
+      assert.equal(calls.length, 1);
+      enter(1);
+      if (scenario === 'filter')
+        x.d.querySelector('[data-smile-embedded-filter] [data-smile-option="treatment"]').click();
+      if (scenario === 'reduced') {
+        x.w.TDBMotion.reduced.matches = true;
+        x.w.TDBMotion.reduced.dispatchEvent(new x.w.Event('change'));
+      }
+      if (scenario === 'focus') button.dispatchEvent(new x.w.Event('focus'));
+      if (scenario === 'destroy') x.w.TDBSmilePage.destroy();
+      await new Promise(resolve => setTimeout(resolve, 30));
+      if (scenario === 'filter') assert.deepEqual(calls.slice(1), [['1', -1, true]]);
+      else if (scenario === 'destroy') assert.equal(calls.length, 1);
+      else assert.deepEqual(calls.slice(1), [['3', 1, scenario === 'visible']]);
+    } finally { x.close(); }
+  }
 });
 
 test('only one consent-released CMS smile can start ahead of the idle queue', async () => {

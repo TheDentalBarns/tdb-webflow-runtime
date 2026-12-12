@@ -860,7 +860,9 @@
           const slot = savedButton.querySelector('[data-smile-saved-count]');
           // The gallery capacity fixes the width, even when the saved list shrinks.
           if (slot && payload.total >= 100) slot.style.width = String(payload.total).length + 'ch';
-          const savedTicker = slot && window.TDBNativeTicker.mount(slot);
+          // The outer slot holds the brackets apart. The inner filter count stacks both digits.
+          const number = slot?.querySelector('.smile-filter_count');
+          const savedTicker = number && window.TDBNativeTicker.mount(number);
           button.querySelector('[data-smile-count-reserve]').textContent = String(payload.total);
           cleanup.push(() => {
             ticker.destroy();
@@ -897,6 +899,56 @@
         savedTicker.update(String(count), count < savedShown ? -1 : 1);
         action.savedShown = count;
       };
+      // Match the Reviews introduction once, only for an unseen View button.
+      // A new filter count must always win over the pending introduction.
+      let cancelIntro;
+      cleanup.push(() => cancelIntro?.());
+      const introduceTotal = ({ button, ticker }, total) => {
+        if (
+          hasLink ||
+          total < 2 ||
+          motion.reduced.matches ||
+          !motion.reviews?.summaryHold ||
+          !window.IntersectionObserver ||
+          button.getBoundingClientRect().top < innerHeight
+        )
+          return false;
+        const intro = new AbortController();
+        let hold,
+          visible = false;
+        const stop = () => {
+          clearTimeout(hold);
+          observer.disconnect();
+          intro.abort();
+          cancelIntro = null;
+        };
+        const finish = (animate) => {
+          if (intro.signal.aborted) return;
+          stop();
+          ticker.update(String(total), 1, animate);
+        };
+        const schedule = () => {
+          clearTimeout(hold);
+          if (visible && !document.hidden && !intro.signal.aborted)
+            hold = setTimeout(() => finish(true), motion.reviews.summaryHold);
+        };
+        const observer = new IntersectionObserver(
+          ([entry]) => {
+            visible = entry.isIntersecting && entry.intersectionRatio >= 0.5;
+            schedule();
+          },
+          { threshold: 0.5 },
+        );
+        cancelIntro = stop;
+        ticker.update(String(total - 1), 1, false);
+        observer.observe(button);
+        const options = { signal: intro.signal };
+        document.addEventListener('visibilitychange', schedule, options);
+        motion.reduced.addEventListener('change', () => finish(false), options);
+        button.addEventListener('focus', () => finish(false), options);
+        button.addEventListener('click', () => finish(false), options);
+        return true;
+      };
       const updateCount = (form) => {
         const selection = draft(form),
           total = payload.cases.filter((item) =>
@@ -925,12 +977,17 @@
               matches(item, selection.treatments, input.value, '', selection.scope),
             );
         const action = actionCounts.get(form);
-        action.ticker.update(
-          String(total),
-          action.shown !== null && total < action.shown ? -1 : 1,
-          action.shown !== null,
-        );
-        action.shown = total;
+        if (total !== action.shown) {
+          const first = action.shown === null;
+          if (form === embedded) cancelIntro?.();
+          if (!(first && form === embedded && introduceTotal(action, total)))
+            action.ticker.update(
+              String(total),
+              total < action.shown ? -1 : 1,
+              !first || (form === embedded && !hasLink),
+            );
+          action.shown = total;
+        }
         const isEmpty = selection.scope === 'saved' && !favourites.codes.size;
         action.button.toggleAttribute('data-empty-saved', isEmpty);
         action.button.setAttribute(
