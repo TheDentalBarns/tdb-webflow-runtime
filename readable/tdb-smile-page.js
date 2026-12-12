@@ -295,20 +295,19 @@
     const closeShare = async () => {
       if (closing || !sheet.open) return;
       closing = true;
-      // Reverse the panel and backdrop from their current frame, including a
-      // quick dismissal during entry. With no active effects, close immediately.
-      const tracks = (sheet.getAnimations?.({ subtree: true }) || []).filter(
-        (track) =>
-          (track.animationName === 'tdb-disclosure-fade' ||
-            track.animationName === 'tdb-disclosure-lift') &&
-          track.currentTime > 0,
-      );
-      if (tracks.length) {
-        for (const track of tracks) {
-          track.playbackRate = -1.6;
-          track.play();
-        }
-        await Promise.allSettled(tracks.map((track) => track.finished));
+      // Take over from the displayed frame, even during a fast dismissal.
+      if (sheet.getAnimations && document.documentElement.dataset.tdbMotion === 'full') {
+        const panel = getComputedStyle(sheet);
+        const from = panel.transform;
+        const alpha = panel.opacity;
+        // Safari does not consistently expose computed ::backdrop opacity.
+        sheet.style.setProperty('--exit-from', from);
+        sheet.style.setProperty('--exit-alpha', alpha);
+        sheet.dataset.exiting = '';
+        const exit = sheet
+          .getAnimations()
+          .find((track) => track.animationName === 'tdb-share-exit');
+        if (exit) await exit.finished.catch(() => {});
       }
       if (sheet.open) sheet.close();
     };

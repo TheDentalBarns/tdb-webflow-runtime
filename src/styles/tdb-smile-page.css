@@ -139,11 +139,13 @@ html[data-smile-display="before-after"] .smile-grid_label-before{top:calc(50% - 
 .smile-share{position:fixed;inset:0;border:0;padding:0;margin:auto;background:#f9f2e6;color:#222;width:min(90vw,34rem);max-height:85dvh;overflow:auto;overscroll-behavior:contain;box-shadow:0 10px 50px #0002}
 .smile-share:not([open]){display:none}
 .smile-share::backdrop{background:rgb(18 16 12 / 55%)}
-/* Use the shared disclosure entrance, rising from below like the partner cards. */
-@media (max-width:767px),(max-width:991px) and (pointer:coarse){
- html[data-tdb-motion=full] .smile-share[open]{--tdb-reveal-distance:-20px;animation:tdb-disclosure-fade calc(300ms * var(--tdb-fade-pace,1)) linear both,tdb-disclosure-lift calc(400ms * var(--tdb-accordion-pace,1)) var(--tdb-reveal-ease,cubic-bezier(.165,.84,.44,1)) both}
- html[data-tdb-motion=full] .smile-share[open]::backdrop{animation:tdb-disclosure-fade calc(300ms * var(--tdb-fade-pace,1)) linear both}
-}
+/* The same entrance on pointer and touch. End the fade before the travel ends. */
+html[data-tdb-motion=full] .smile-share[open]{--tdb-reveal-distance:-20px;animation:tdb-disclosure-fade calc(300ms * var(--tdb-fade-pace,1)) linear both,tdb-disclosure-lift calc(400ms * var(--tdb-accordion-pace,1)) var(--tdb-reveal-ease,cubic-bezier(.165,.84,.44,1)) both}
+html[data-tdb-motion=full] .smile-share[open]::backdrop{animation:tdb-disclosure-fade calc(300ms * var(--tdb-fade-pace,1)) linear both}
+html[data-tdb-motion=full] .smile-share[open][data-exiting]{animation:tdb-share-exit calc(260ms * var(--tdb-accordion-pace,1)) linear both;pointer-events:none}
+html[data-tdb-motion=full] .smile-share[open][data-exiting]::backdrop{animation:tdb-share-shade calc(220ms * var(--tdb-accordion-pace,1)) linear both}
+@keyframes tdb-share-exit{from{transform:var(--exit-from);opacity:var(--exit-alpha)}77%{opacity:0}to{transform:translateY(28px);opacity:0}}
+@keyframes tdb-share-shade{from{opacity:var(--exit-alpha,1)}to{opacity:0}}
 .smile-share_body{padding:0 2rem 1rem}
 .smile-share_top{margin:0 -2rem 1.75rem;padding:1rem 2rem;background:#222;color:#d6cab4;letter-spacing:.075em;text-transform:uppercase;font-size:.91rem}
 .smile-share_top .tdb-drawer_close{position:static;flex-shrink:0}

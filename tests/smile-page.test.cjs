@@ -368,25 +368,29 @@ test('WhatsApp only reports a veneer quantity when stated in the gallery case', 
   } finally { x.close(); }
 });
 
-test('closing the share dialog reverses its own motion once and waits for the backdrop', async () => {
+test('closing share once starts from the displayed frame and waits for its own exit', async () => {
   const x = galleryWithSaves();
   try {
     await x.w.TDBSmilePage.mount();
+    x.d.documentElement.dataset.tdbMotion = 'full';
     x.action('share','[data-tdb-sg-case]').click();
     const dialog = x.d.querySelector('dialog.smile-share');
-    const done = [];
-    const tracks = ['tdb-disclosure-fade','tdb-disclosure-lift','tdb-disclosure-fade'].map(animationName=>({
-      animationName, currentTime:100, plays:0, play(){this.plays++;}, finished:new Promise(resolve=>done.push(resolve)),
-    }));
-    dialog.getAnimations = ({subtree}) => {assert.equal(subtree,true);return tracks;};
+    dialog.style.opacity = '0.6';
+    dialog.style.transform = 'translateY(6px)';
+    let done, starts = 0;
+    dialog.getAnimations = () => {
+      starts++;
+      return [{animationName:'tdb-share-exit',finished:new Promise(resolve=>{done=resolve;})}];
+    };
     const cancel = new x.w.Event('cancel',{cancelable:true});
     dialog.oncancel(cancel);
     assert.ok(cancel.defaultPrevented);
     dialog.querySelector('button').click();
-    assert.ok(tracks.every(track=>track.plays===1 && track.playbackRate<0));
-    done[0]();done[1]();await tick();
+    assert.equal(starts,1);
+    assert.equal(dialog.style.getPropertyValue('--exit-alpha'),'0.6');
+    assert.equal(dialog.style.getPropertyValue('--exit-from'),'translateY(6px)');
     assert.ok(dialog.open);
-    done[2]();await tick();
+    done();await tick();
     assert.ok(!dialog.isConnected);
   } finally { x.close(); }
 });
