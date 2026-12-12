@@ -107,9 +107,59 @@ test('guard never sends a native form on missing transport or after a cancelled 
  assert.equal(f.getAttribute('aria-busy'),'true');email.dispatchEvent(new w.Event('input',{bubbles:true}));assert.ok(!f.hasAttribute('aria-busy'));
  }finally{w.close()}
 });
-test('non-campaign pages are untouched and the guard fragment has no external dependency',async()=>{
- const {w}=setup('/contact');
- try{w.eval(read('src/forms/vip-entry-guard.js'));assert.equal(w.TDBVIPContact,undefined);assert.equal(w.TDBVIPGuard,undefined);
+test('shared VIP placements run before native validation on regular pages and ignore unrelated forms',async()=>{
+ for (const id of ['vip-inline-form','vip-drawer-form','email-form','other']) {
+  const {w,f,api,btn,tel,email}=setup('/contact');
+  try{
+   w.eval(read('src/forms/vip-entry-guard.js'));w.TDBVIPForm={};w.jQuery={data:()=>({handler(){}})};
+   f.id=id;if(id==='vip-drawer-form')f.removeAttribute('data-tdb-vip-form');
+   tel.value='07700 9 00123';email.value='test@example.invalid';
+   let count=0;f.addEventListener('submit',e=>{e.preventDefault();count++});
+   const original=f.cloneNode(true);original.id='email-form';original.removeAttribute('data-tdb-vip-form');
+   assert.equal(api.bind(original),undefined);
+   const missing=f.cloneNode(true);missing.removeAttribute('ms-code-submit-form');assert.equal(api.bind(missing),undefined);
+   btn.click();
+   assert.equal(count,id==='other'?0:1,id);
+   assert.equal(tel.value,id==='other'?'07700 9 00123':'+447700900123',id);
+   assert.equal(tel.dataset.tdbMobileState,id==='other'?undefined:'ready');
+  }finally{w.close()}
+ }
  const fragment=await generate();assert.match(fragment,/data-tdb-vip-guard/);assert.doesNotMatch(fragment,/script src|https?:\/\//);
+ assert.match(fragment,/data-tdb-mobile-state=ready/);
+});
+test('every spacing of an eleven-digit local number gives the same display and submission',()=>{
+ const {w,api}=setup();
+ try{
+  const number='07700900123';
+  for(let mask=0;mask<1024;mask++){
+   const raw=number.split('').map((digit,i)=>(mask&(1<<i)?digit+' ':digit)).join('');
+   const parsed=api.mobile(raw);
+   assert.equal(parsed.value,'+447700900123',raw);
+   assert.equal(parsed.display,number,raw);
+   assert.notEqual(api.mobile(raw.slice(0,-1)).kind,'ready',raw);
+   assert.notEqual(api.mobile(raw+'4').kind,'ready',raw);
+  }
+ }finally{w.close()}
+});
+test('colour tracks the parser immediately, leaves the caret alone, and clears after reset',async()=>{
+ const {w,f,tel,email,api}=setup('/');
+ try{
+  api.bind(f);email.value='test@example.invalid';assert.equal(tel.dataset.tdbMobileState,'incomplete');
+  for(const [value,display] of [
+   ['07700 9 00123','07700900123'],['077009 00123','07700900123'],['7700 900 123','07700900123'],
+   ['+44 (0)7700 900 123','+447700900123'],['0044 7700 900123','+447700900123'],
+   ['07700\u202f900\u00a0123','07700900123'],['０７７００ ９００１２３','07700900123'],
+   ['07700 900 12'],['07700 900 1234'],['+44 7700 90012'],['07700A900123'],['07000 900123'],['020 7946 0000']
+  ]){
+   tel.focus();tel.value=value;tel.setSelectionRange(3,3);tel.dispatchEvent(new w.Event('input'));
+   assert.equal(tel.dataset.tdbMobileState,display?'ready':'incomplete',value);
+   assert.equal(tel.value,value);assert.equal(tel.selectionStart,3);
+   tel.blur();assert.equal(tel.value,display||value);assert.equal(api.prepare(f),!!display,value);
+   if(display){assert.equal(tel.value,'+447700900123');assert.ok(tel.validity.valid)}
+   else {assert.equal(tel.value,value);assert.equal(tel.getAttribute('aria-invalid'),'true')}
+  }
+  tel.value='7700-900-123';tel.dispatchEvent(new w.Event('change'));assert.equal(tel.dataset.tdbMobileState,'ready');
+  f.reset();await Promise.resolve();assert.equal(tel.value,'');assert.equal(tel.dataset.tdbMobileState,'incomplete');
+  assert.ok(!tel.hasAttribute('aria-invalid'));
  }finally{w.close()}
 });

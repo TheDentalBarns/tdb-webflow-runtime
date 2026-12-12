@@ -796,10 +796,10 @@
         "src/forms/forms.js",
         "src/forms/vip-form.js"
       ],
-      "sha256": "7b239174499189eee90122ffbf938c04024fbdeab8acf7db5abf18bd4e4d431e",
-      "raw": 19044,
-      "gzip": 6852,
-      "brotli": 6056
+      "sha256": "7e027fe943ae7f9cab193707ce39a8cb0a2bb132228d409fb17a01be930c8b6d",
+      "raw": 19508,
+      "gzip": 6984,
+      "brotli": 6190
     },
     "dist/tdb-vip-join.js": {
       "sources": [

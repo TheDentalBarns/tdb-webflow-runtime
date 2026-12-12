@@ -1,9 +1,9 @@
-/* Generated into the VIP template only. No network request on installation.
+/* Installed once in the site head for the shared VIP forms. No network request on installation.
  * Listen ahead of the quick drawer so native validation sees the prepared value.
  */
 (() => {
   'use strict';
-  if (!/^\/vip\/[^/]+\/?$/i.test(location.pathname) || window.TDBVIPGuard) return;
+  if (window.TDBVIPGuard) return;
   window.TDBVIPGuard = true;
   const active = new Map();
   const registered = (f) =>
@@ -60,8 +60,9 @@
     const b = submit ? e.submitter : e.target.closest?.('input[type=submit],button[type=submit]');
     const f = submit ? e.target : b?.form;
     if (
-      !f?.matches('#vip-inline-form,#vip-drawer-form,#email-form') ||
-      !f.matches('form[ms-code-submit-form]') ||
+      !f?.matches(
+        'form[ms-code-submit-form]:is(#vip-inline-form,#vip-drawer-form,#email-form[data-tdb-vip-form])',
+      ) ||
       e.defaultPrevented
     )
       return;

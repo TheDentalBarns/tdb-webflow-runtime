@@ -1,4 +1,4 @@
-/* Generate a reviewable fragment for the existing VIP collection head. */
+/* Generate a reviewable fragment for the site head. Install once across all VIP placements. */
 const fs = require('node:fs'),
   path = require('node:path'),
   { minify } = require('terser'),

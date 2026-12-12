@@ -1,7 +1,7 @@
 /* Deferred VIP contact rules. Only the existing Webflow handler sends data. */
 (() => {
   'use strict';
-  if (!/^\/vip\/[^/]+\/?$/i.test(location.pathname) || window.TDBVIPContact) return;
+  if (window.TDBVIPContact) return;
   const ready = (value, extra = {}) => ({ kind: 'ready', value, ...extra });
   const issue = (kind, reason) => ({ kind, reason });
   function mobile(raw) {
@@ -26,7 +26,7 @@
     if (!/^0?7\d{9}$/.test(s)) return issue('fix', 'uk-mobile-shape');
     const national = s.replace(/^0/, '');
     if (/^70|^76(?!24)/.test(national)) return issue('alternative', 'personal-or-paging');
-    return ready('+44' + national);
+    return ready('+44' + national, { display: (international ? '+44' : '0') + national });
   }
   // Keep the exact local part. Never guess a mailbox or rewrite a domain typo.
   const hints = new Map([
@@ -67,7 +67,10 @@
     return ready(value, hint ? { suggestDomain: hint } : {});
   }
 
-  const selector = '#vip-inline-form,#vip-drawer-form,#email-form';
+  // Membership is defined by the authored form. The same drawer and footer
+  // appear on regular pages as well as campaign URLs.
+  const selector =
+    'form[ms-code-submit-form]:is(#vip-inline-form,#vip-drawer-form,#email-form[data-tdb-vip-form])';
   const fields = new WeakMap();
   function messages(field) {
     const id = field.id + '-contact-help';
@@ -111,6 +114,13 @@
     };
     node.replaceChildren(change);
   }
+  // The same decision controls the field colour, cleanup and submission.
+  function classify(phone) {
+    const result = mobile(phone.value);
+    const state = result.kind === 'ready' ? 'ready' : 'incomplete';
+    if (phone.dataset.tdbMobileState !== state) phone.dataset.tdbMobileState = state;
+    return result;
+  }
   function bind(form) {
     if (!form.matches(selector)) return;
     const phone = form.querySelector('input[type=tel][name=phone]');
@@ -124,6 +134,18 @@
     const button = form.querySelector('[type=submit]');
     if (button && !button.style.touchAction) button.style.touchAction = 'manipulation';
     phone.inputMode = 'tel';
+    // Wait until the user leaves the field so editing never moves the caret.
+    // Show a complete national number for local input, keeping an explicit
+    // international prefix. prepare() still canonicalises silent autofill.
+    const tidy = () => {
+      const result = classify(phone);
+      if (result.kind === 'ready' && phone.value !== result.display) phone.value = result.display;
+    };
+    phone.addEventListener('blur', tidy);
+    phone.addEventListener('change', () => classify(phone));
+    phone.addEventListener('focus', () => classify(phone));
+    if (document.activeElement === phone) classify(phone);
+    else tidy();
     mail.spellcheck = false;
     for (const field of [phone, mail]) {
       if (
@@ -135,13 +157,18 @@
       field.addEventListener('input', () => {
         clear(field);
         if (field === mail) suggest(mail);
+        else classify(phone);
       });
     }
     if (!previous)
-      form.addEventListener('reset', () => {
-        const pair = fields.get(form);
-        clear(pair.phone);
-        clear(pair.mail);
+      form.addEventListener('reset', (event) => {
+        queueMicrotask(() => {
+          if (event.defaultPrevented) return;
+          const pair = fields.get(form);
+          clear(pair.phone);
+          clear(pair.mail);
+          classify(pair.phone);
+        });
       });
     return pair;
   }
@@ -242,7 +269,7 @@
     const pair = bind(form);
     if (!pair) return false;
     const { phone, mail } = pair;
-    const a = mobile(phone.value),
+    const a = classify(phone),
       b = email(mail.value);
     if (a.kind !== 'ready') {
       show(phone, 'Enter a UK mobile number, for example 07700 900 123.');

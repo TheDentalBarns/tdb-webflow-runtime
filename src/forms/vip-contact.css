@@ -1,6 +1,11 @@
-/* Inline only on the VIP campaign template. */
+/* Blue indicates an accepted mobile format, including a spaced or autofilled number. */
+input[type=tel][name=phone][data-tdb-mobile-state]{--tdb-mobile-fill:#ebe1db;background-color:var(--tdb-mobile-fill)}
+input[type=tel][name=phone][data-tdb-mobile-state=ready]{--tdb-mobile-fill:#eceeff;color:#111}
+@media(forced-colors:none){
+  input[type=tel][name=phone][data-tdb-mobile-state]:-webkit-autofill{box-shadow:inset 0 0 0 1000px var(--tdb-mobile-fill);-webkit-text-fill-color:#111}
+}
 @media(max-width:991px){
-  :is(#vip-inline-form,#email-form,#vip-drawer-form) :is(input[type=text],input[type=tel],input[type=email],select){font-size:max(16px,1rem)!important}
+  form[ms-code-submit-form]:is(#vip-inline-form,#vip-drawer-form,#email-form[data-tdb-vip-form]) :is(input[type=text],input[type=tel],input[type=email],select){font-size:max(16px,1rem)!important}
 }
 [data-contact-help]:not([hidden]),[data-vip-retry]{font-size:14px;line-height:1.4;margin:.25rem 0 .65rem;text-align:left}
 [data-contact-help][role=alert]{color:inherit;font-weight:600}
