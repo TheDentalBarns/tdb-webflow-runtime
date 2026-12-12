@@ -1,4 +1,4 @@
-/* Seasonal hero v1.2.4. Native content and bounded chapter gestures. */
+/* Seasonal hero v1.2.5. Native content and bounded chapter gestures. */
 (() => {
   'use strict';
   if (window.TDBCampaignHero) return;
@@ -142,7 +142,13 @@
         // Native scrolling and its foreground use one shared frame. Keeping a
         // second rAF loop made the copy/pills trail the media by a frame.
         if (slide || (previewScroll !== null && nativeTouchScroll)) {
-          if (scroll !== frame.scroll) window.scrollTo({ top: scroll, behavior: 'instant' });
+          if (scroll !== frame.scroll) {
+            window.scrollTo({ top: scroll, behavior: 'instant' });
+            // On Apple devices the preview moves the document itself. Detach
+            // the bar on the first movement away from the second chapter,
+            // before a queued scroll event can leave it moving for one frame.
+            if (frame.scroll >= box.end - 1 && scroll < box.end) window.TDBNavScroll?.sync?.();
+          }
         } else if (previewScroll !== null)
           style(panel, 'transform', `translate3d(0,${frame.scroll - previewScroll}px,0)`);
         progress = travelled;
@@ -995,5 +1001,5 @@
     return api;
   }
 
-  window.TDBCampaignHero = Object.freeze({ version: '1.2.4', mount: campaignHero });
+  window.TDBCampaignHero = Object.freeze({ version: '1.2.5', mount: campaignHero });
 })();

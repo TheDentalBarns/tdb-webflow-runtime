@@ -691,6 +691,40 @@ for(const file of ['src/components/hero-campaign.js','dist/tdb-hero-campaign.js'
 }
 
 for(const file of ['src/components/hero-campaign.js','dist/tdb-hero-campaign.js']) {
+  test(`${file}: the first iPad and iPhone return frame releases the navbar before paint`,()=>{
+    for(const [width,method] of [[834,'finger'],[834,'rail'],[390,'finger'],[1024,'finger']]){
+      const e=setup(file,{width,height:1124,coarse:true});
+      let now=0,attached=true;
+      Object.defineProperty(e.w.performance,'now',{value:()=>now});
+      if(width===390)Object.defineProperty(e.w.navigator,'userAgent',{value:'iPhone'});
+      else Object.defineProperties(e.w.navigator,{platform:{value:'MacIntel'},maxTouchPoints:{value:5}});
+      const c=compositor(e), calls=[];
+      e.w.TDBNavScroll={sync(){calls.push(e.w.scrollY);attached=e.w.scrollY>=1124;}};
+      e.w.scrollY=1124;
+      const owner=e.w.TDBCampaignHero.mount(e.root);
+      try{
+        e.flush();
+        if(method==='finger'){
+          mobileTouch(e,'touchstart',156);
+          now=24;mobileTouch(e,'touchmove',175);e.flush(now);
+          assert.equal(e.w.scrollY,1105);
+        }else{
+          e.links[0].click();now=24;e.flush(now);
+        }
+        assert.ok(e.w.scrollY<1124);
+        assert.equal(attached,false,'the very first frame must already be fixed');
+        assert.deepEqual(calls,[e.w.scrollY]);
+        if(method==='finger')mobileTouch(e,'touchend');
+        for(const t of [36,80,230,380,750,1500]){now=t;e.flush(now);}
+        assert.equal(e.w.scrollY,0);
+        assert.equal(calls.length,1,'no per-frame navbar work');
+        assert.equal(c.animations.length,0);
+      }finally{owner.destroy();e.w.close();}
+    }
+  });
+}
+
+for(const file of ['src/components/hero-campaign.js','dist/tdb-hero-campaign.js']) {
   test(`${file}: a toolbar resize retains only an undisturbed second chapter landing`,()=>{
     for(const scenario of ['at rest','moved','finger','zoom','input','menu','history','rotation']) {
       const e=setup(file,{width:390,coarse:true}), c=compositor(e);
