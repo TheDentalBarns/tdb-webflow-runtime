@@ -567,6 +567,51 @@ test('open menu survives consent handoff; enhancement begins only after the nati
   }
 });
 
+for (const scenario of ['phone', 'tablet', 'already closed', 'desktop', 'inert'])
+  test('close taps during menu opening resolve once on ' + scenario, async () => {
+    const f = fixture(scenario === 'phone' ? 390 : 834);
+    try {
+      f.enhance();
+      await flush();
+      const { w, button } = f;
+      const timer = w.setTimeout.bind(w);
+      const locks = [];
+      w.setTimeout = (fn, ms, ...args) => {
+        if (ms !== w.TDBNavMotion.current.lock) return timer(fn, ms, ...args);
+        locks.push(fn);
+        return -locks.length;
+      };
+      let toggles = 0;
+      button.getClientRects = () => [{}];
+      button.addEventListener('click', () => {
+        toggles++;
+        button.classList.toggle('w--open');
+      });
+      button.click();
+      button.click();
+      button.click();
+      assert.equal(toggles, 1);
+      assert.equal(locks.length, 1);
+      if (scenario === 'already closed') await f.closeStart();
+      if (scenario === 'desktop') await f.resize(1280);
+      if (scenario === 'inert') f.nav.setAttribute('inert', '');
+      locks.shift()();
+      if (scenario === 'phone' || scenario === 'tablet') {
+        assert.equal(toggles, 2);
+        assert.equal(button.classList.contains('w--open'), false);
+        button.click();
+        locks.shift()();
+        assert.equal(toggles, 2);
+      } else {
+        assert.equal(toggles, 1);
+      }
+      assert.equal(locks.length, 0);
+      assert.equal(f.nav.classList.contains('tdb-menu-transitioning'), false);
+    } finally {
+      f.dom.window.close();
+    }
+  });
+
 test('every native closing route triggers the same text exit once, with rapid reopen cancelling it', async () => {
   const f = fixture();
   try {

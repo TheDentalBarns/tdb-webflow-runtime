@@ -357,10 +357,10 @@
         "src/shared/panel-motion.js",
         "src/navbar/navbar-enhancement.js"
       ],
-      "sha256": "407137091696b897004d46e1437514327a9df5588cf3b365fa70c335ed1c0f9b",
-      "raw": 26152,
-      "gzip": 6889,
-      "brotli": 6174
+      "sha256": "6d63056ef97cfe40bf38865dae46ebfb9fd8ae3944684fd5f9dda6b84a216324",
+      "raw": 26357,
+      "gzip": 6963,
+      "brotli": 6249
     },
     "dist/tdb-parallax.js": {
       "sources": [
