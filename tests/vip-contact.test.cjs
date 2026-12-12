@@ -19,6 +19,43 @@ test('VIP parser accepts familiar formats but never extracts digits from mixed t
  assert.equal(api.mobile('07624 900123').value,'+447624900123');
  }finally{w.close()}
 });
+
+test('VIP feedback reveals covered copy only for the current mobile submission',async()=>{
+ for(const state of ['covered','visible','error','drawer','desktop','zoom','locked','wheel','hide','replaced','repeat tap']){
+  const {w,f,btn,api}=setup();
+  try{
+   const $=require('jquery')(w), doc=w.document;
+   w.jQuery=$;w.innerWidth=state==='desktop'?1280:390;
+   Object.defineProperty(doc,'hidden',{value:false});
+   w.requestAnimationFrame=fn=>w.setTimeout(fn,0);
+   doc.documentElement.dataset.wfSite='local';
+   if(state==='drawer') f.id='vip-drawer-form';
+   if(state==='locked') w.TDBScrollLock={active:true};
+   if(state==='zoom') w.visualViewport={scale:1.5};
+   const panel=doc.createElement('div'),banner=doc.createElement('header');
+   panel.className=state==='error'?'w-form-fail':'w-form-done';
+   panel.innerHTML='<div class="succes-message_container"><div>Message</div><button>Share</button></div>';
+   f.parentElement.append(panel,banner);
+   const message=panel.firstChild.firstChild;
+   let moved=0;
+   panel.getClientRects=()=>[{}];
+   message.getBoundingClientRect=()=>({top:21,bottom:59,height:38,left:20,width:200});
+   doc.elementFromPoint=()=>state==='visible'?message:banner;
+   panel.scrollIntoView=()=>moved++;
+   const req=$.Deferred();api.bind(f);api.watch(f);
+   $(doc).trigger('ajaxSend',[req,{type:'POST',url:'https://webflow.com/api/v1/form/local'}]);
+   assert.equal(f.getAttribute('aria-busy'),'true');
+   if(state==='repeat tap')btn.dispatchEvent(new w.Event('pointerdown',{bubbles:true}));
+   if(state==='wheel')w.dispatchEvent(new w.Event('wheel'));
+   if(state==='hide')w.dispatchEvent(new w.Event('pagehide'));
+   if(state==='replaced')f.remove();
+   if(state==='error')req.reject({status:500});else req.resolve({code:200});
+   await new Promise(resolve=>setTimeout(resolve,35));
+   assert.equal(f.hasAttribute('aria-busy'),false,state);
+   assert.equal(moved,['covered','error','repeat tap'].includes(state)?1:0,state);
+  }finally{w.close()}
+ }
+});
 test('email preparation preserves address identity and suggests a domain only',()=>{
  const {w,api,f,email}=setup();
  try{

@@ -1,4 +1,4 @@
-/* Seasonal hero v1.2.3. Native content and bounded chapter gestures. */
+/* Seasonal hero v1.2.4. Native content and bounded chapter gestures. */
 (() => {
   'use strict';
   if (window.TDBCampaignHero) return;
@@ -127,6 +127,7 @@
           : (previewScroll ?? frame.scroll);
       const travelled = clamp((scroll - box.start) / Math.max(1, box.height));
       if (!snapping && previewScroll === null) {
+        if (landedEnd !== null && Math.abs(frame.scroll - landedEnd) > 1) landedEnd = null;
         if (Math.abs(frame.scroll - box.start) <= 3) lastAnchor = 'start';
         else if (Math.abs(frame.scroll - box.end) <= 3) lastAnchor = 'end';
       }
@@ -210,6 +211,7 @@
       gestureStart = null,
       touchRecovery = null,
       lastAnchor = 'start',
+      landedEnd = null,
       recoverNative = true,
       held = false,
       snapping = false,
@@ -222,7 +224,8 @@
       hintStarted = 0,
       quietUntil = 0,
       touchGesture = null,
-      viewportWidth = innerWidth;
+      viewportWidth = innerWidth,
+      viewportHeight = innerHeight;
     const scrollDistance = () => Math.max(120, innerHeight * (2 / 3));
     const mobile = () => touchViewport() || innerWidth < 992;
     // Omega's module uses 500ms through 639px and 1000ms above it. These are
@@ -450,12 +453,16 @@
       touchGesture = touch;
       held = Boolean(touch);
       openingHint = hintFrom = hintTarget = feedback;
+      landedEnd = null;
       lastTravelDirection = direction;
       snapping = true;
       const finish = () => {
         nativeSlide = null;
         snapping = false;
         lastAnchor = destination;
+        // ResizeObserver can invalidate layout before Safari sends window.resize.
+        // Retain the exact completed landing separately until the visitor moves.
+        landedEnd = destination === 'end' && !window.lenis?.scrollTo ? measure().end : null;
         if (direction) hasSettledChapter = true;
         pressure = 0;
         openingHint = hintFrom = hintTarget = 0;
@@ -823,11 +830,39 @@
       'resize',
       () => {
         const widthChanged = Math.abs(innerWidth - viewportWidth) > 1;
+        const heightChanged = innerHeight !== viewportHeight;
         viewportWidth = innerWidth;
+        viewportHeight = innerHeight;
         // A rotation can change breakpoints. Toolbar motion keeps the flight.
         if (carousel && widthChanged) return carousel.finish();
+        // The browser can shrink the chapter again after a completed landing.
+        // Preserve only an exact resting position. Never drag a visitor back
+        // from the page below or interfere with a finger, zoom or restoration.
+        const keepLanding =
+          !widthChanged &&
+          heightChanged &&
+          landedEnd !== null &&
+          Math.abs(window.scrollY - landedEnd) <= 1 &&
+          lastAnchor === 'end' &&
+          mobile() &&
+          !snapping &&
+          !held &&
+          !touchGesture &&
+          !touchRecovery &&
+          !window.lenis?.scrollTo &&
+          !blocked() &&
+          (window.visualViewport?.scale ?? 1) === 1;
         invalidate();
         if (carousel) return;
+        if (widthChanged || (heightChanged && !keepLanding)) landedEnd = null;
+        if (keepLanding) {
+          const top = measure().end;
+          landedEnd = top;
+          if (Math.abs(window.scrollY - top) > 1) {
+            window.scrollTo({ top, behavior: 'instant' });
+            window.TDBNavScroll?.sync?.();
+          }
+        }
         // Height-only browser chrome changes are not new gestures. The next
         // slide frame remeasures the invalidated destination after rotation too.
         if (
@@ -893,6 +928,7 @@
       'pagehide',
       () => {
         suspended = true;
+        landedEnd = null;
         recoverNative = false;
         resetGesture();
         cancelMotionFrame(read);
@@ -959,5 +995,5 @@
     return api;
   }
 
-  window.TDBCampaignHero = Object.freeze({ version: '1.2.3', mount: campaignHero });
+  window.TDBCampaignHero = Object.freeze({ version: '1.2.4', mount: campaignHero });
 })();

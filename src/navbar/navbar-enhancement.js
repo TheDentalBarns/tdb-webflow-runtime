@@ -126,17 +126,24 @@
         // Explicit page opt-in: keep the About navigation available throughout
         // its pinned chapters. At the final chapter it joins the page and
         // scrolls away with that screen before normal floating navigation resumes.
-        const pinnedIntro = document.querySelector(
-          '[data-tdb-stepped-intro][data-tdb-intro-pin-nav], [data-tdb-campaign-hero]:has([data-tdb-campaign-panel])',
-        );
+        // A selector unsupported by an older WebView must not prevent the
+        // shared navbar from initialising, even on pages without a campaign.
+        const pinnedIntro = document
+          .querySelector(
+            '[data-tdb-stepped-intro][data-tdb-intro-pin-nav], [data-tdb-campaign-hero] [data-tdb-campaign-panel]',
+          )
+          ?.closest('[data-tdb-stepped-intro][data-tdb-intro-pin-nav], [data-tdb-campaign-hero]');
         const originalTop = t.style.top;
         let pinnedUntil = 0,
           pinnedRelease = 0;
         const measurePinnedIntro = () => {
-          pinnedUntil = pinnedIntro ? scrollY + pinnedIntro.getBoundingClientRect().bottom : 0;
+          const introBox = pinnedIntro?.getBoundingClientRect();
+          pinnedUntil = introBox ? scrollY + introBox.bottom : 0;
           const campaignPanel = pinnedIntro?.querySelector('[data-tdb-campaign-panel]');
+          // Match the campaign controller's document anchor. A toolbar resize
+          // can run while the panel is translated hundreds of pixels in flight.
           pinnedRelease = campaignPanel
-            ? scrollY + campaignPanel.getBoundingClientRect().top
+            ? scrollY + introBox.top + campaignPanel.offsetTop
             : Math.max(
                 0,
                 pinnedUntil -
@@ -310,7 +317,7 @@
           ((o = innerWidth), (r = scrollPolicy.revealViewports * innerHeight), z(), A());
         }
         ((window.TDBNavScroll = Object.freeze({
-          version: '1.4.0',
+          version: '1.4.1',
           policy: scrollPolicy,
           // Programmatic landings must reconcile the attached/fixed pose in
           // the same task as scrollTo, before the browser can paint the jump.

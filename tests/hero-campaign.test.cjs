@@ -689,3 +689,32 @@ for(const file of ['src/components/hero-campaign.js','dist/tdb-hero-campaign.js'
     owner.destroy();e.dom.window.close();
   });
 }
+
+for(const file of ['src/components/hero-campaign.js','dist/tdb-hero-campaign.js']) {
+  test(`${file}: a toolbar resize retains only an undisturbed second chapter landing`,()=>{
+    for(const scenario of ['at rest','moved','finger','zoom','input','menu','history','rotation']) {
+      const e=setup(file,{width:390,coarse:true}), c=compositor(e);
+      Object.defineProperty(e.panel,'offsetTop',{get:()=>e.w.innerHeight,configurable:true});
+      const owner=e.w.TDBCampaignHero.mount(e.root);
+      try {
+        e.flush();e.links[1].click();c.flight().onfinish();e.flush();
+        assert.equal(e.w.scrollY,800);
+        if(scenario==='moved')e.scroll(826);
+        if(scenario==='finger')mobileTouch(e,'touchstart',385);
+        if(scenario==='zoom')e.w.visualViewport={scale:1.5};
+        if(scenario==='input')e.root.appendChild(e.w.document.createElement('input')).focus();
+        if(scenario==='menu')e.w.TDBScrollLock={active:true};
+        if(scenario==='history')e.w.dispatchEvent(new e.w.Event('pagehide'));
+        if(scenario==='rotation')e.w.innerWidth=844;
+        const before=c.scrolls.length;
+        for(const height of [746,805]) {
+          e.w.innerHeight=height;
+          // A resize observer can invalidate the cached layout before window.resize.
+          owner.refresh();e.flush();e.w.dispatchEvent(new e.w.Event('resize'));e.flush();
+          if(scenario==='at rest')assert.equal(e.w.scrollY,height);
+          else assert.equal(c.scrolls.length,before,scenario);
+        }
+      } finally {owner.destroy();e.w.close();}
+    }
+  });
+}

@@ -207,10 +207,10 @@
       "sources": [
         "src/components/hero-campaign.js"
       ],
-      "sha256": "c20e24036293501a847fbd94f634f793cb7530804672e43a4876bc4482434f36",
-      "raw": 13444,
-      "gzip": 5329,
-      "brotli": 4836
+      "sha256": "3f39c16a1abe30bd20a0a0acb96b0506e7d7e00b4d9d2f9c5ee1e615d72b502d",
+      "raw": 13936,
+      "gzip": 5482,
+      "brotli": 4986
     },
     "dist/tdb-hold-audio.js": {
       "sources": [
@@ -357,10 +357,10 @@
         "src/shared/panel-motion.js",
         "src/navbar/navbar-enhancement.js"
       ],
-      "sha256": "0812d9e0db0932e09eb804a04f6e03cb7297e9eafdadc51404aa652b514e8d63",
-      "raw": 26071,
-      "gzip": 6877,
-      "brotli": 6161
+      "sha256": "407137091696b897004d46e1437514327a9df5588cf3b365fa70c335ed1c0f9b",
+      "raw": 26152,
+      "gzip": 6889,
+      "brotli": 6174
     },
     "dist/tdb-parallax.js": {
       "sources": [
@@ -796,10 +796,10 @@
         "src/forms/forms.js",
         "src/forms/vip-form.js"
       ],
-      "sha256": "0d95047134c37c19f8c8bd1c76efcfb4ba98cb41af366fae2d213b1e35ccac8f",
-      "raw": 17133,
-      "gzip": 6076,
-      "brotli": 5360
+      "sha256": "7b239174499189eee90122ffbf938c04024fbdeab8acf7db5abf18bd4e4d431e",
+      "raw": 19044,
+      "gzip": 6852,
+      "brotli": 6056
     },
     "dist/tdb-vip-join.js": {
       "sources": [

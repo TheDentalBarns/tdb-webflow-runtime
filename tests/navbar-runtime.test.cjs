@@ -707,6 +707,11 @@ for (const width of [390, 834])
         height = f.w.innerHeight;
       const intro = f.d.querySelector('main');
       intro.setAttribute('data-tdb-campaign-hero', '');
+      const query = f.d.querySelector.bind(f.d);
+      f.d.querySelector = (selector) => {
+        if (selector.includes(':has(')) throw new SyntaxError('Unsupported selector');
+        return query(selector);
+      };
       intro.innerHTML = `<div data-tdb-campaign-opening><div data-vimeo-hero-content><div class="hero-vimeo_content">Logo</div></div></div>
         <section data-tdb-campaign-panel style="color:black">Campaign</section>
         <nav data-tdb-campaign-rail><a href="#first" data-tdb-campaign-step="0"><span></span></a><a href="#second" data-tdb-campaign-step="1"><span></span></a></nav>`;
@@ -754,6 +759,14 @@ for (const width of [390, 834])
         const links = [...intro.querySelectorAll('a')];
         for (let cycle = 0; cycle < 2; cycle++) {
           links[1].click();
+          if (cycle === 1) {
+            // While the compositor is translating the panel, a toolbar event
+            // must not turn its in-flight rectangle into the landing position.
+            const stable = panel.getBoundingClientRect;
+            panel.getBoundingClientRect = () => rect(height * 0.4 - f.w.scrollY, height);
+            f.w.dispatchEvent(new f.w.Event('resize'));
+            panel.getBoundingClientRect = stable;
+          }
           f.animations.findLast((a) => a.element === panel).onfinish();
           assert.equal(f.w.scrollY, height);
           assert.equal(

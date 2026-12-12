@@ -120,6 +120,9 @@
     if (previous?.phone === phone && previous.mail === mail) return previous;
     const pair = { phone, mail };
     fields.set(form, pair);
+    // Keep scrolling and pinch zoom. A second tap must not zoom the submit control.
+    const button = form.querySelector('[type=submit]');
+    if (button && !button.style.touchAction) button.style.touchAction = 'manipulation';
     phone.inputMode = 'tel';
     mail.spellcheck = false;
     for (const field of [phone, mail]) {
@@ -148,6 +151,92 @@
     node.setAttribute('role', 'alert');
     node.hidden = false;
     node.textContent = text;
+  }
+  // Only the form that received the response can reveal its own message.
+  // Watch briefly while iOS moves its keyboard and the fixed banner settles.
+  let cancelFeedback;
+  function feedback(form, field) {
+    cancelFeedback?.();
+    const wrap = form.closest('.w-form');
+    if (
+      !wrap ||
+      !form.isConnected ||
+      form.ownerDocument !== document ||
+      typeof window.requestAnimationFrame !== 'function' ||
+      typeof document.elementFromPoint !== 'function' ||
+      (innerWidth > 991 && !window.matchMedia?.('(pointer: coarse)').matches)
+    )
+      return;
+    const drawer = form.id === 'vip-drawer-form';
+    if (drawer && !field) return;
+    const events = ['pointerdown', 'touchstart', 'wheel', 'keydown', 'input', 'pagehide'];
+    let cancelled = false;
+    function stop(event) {
+      if (
+        (event?.type === 'pointerdown' || event?.type === 'touchstart') &&
+        event.target?.closest?.('[type=submit]')?.form === form
+      )
+        return;
+      if (cancelled) return;
+      cancelled = true;
+      for (const type of events) window.removeEventListener(type, stop, true);
+      if (cancelFeedback === stop) cancelFeedback = null;
+    }
+    cancelFeedback = stop;
+    for (const type of events)
+      window.addEventListener(type, stop, { capture: true, passive: true });
+    return (target) => {
+      if (!target || cancelled) return stop();
+      function check() {
+        const v = window.visualViewport;
+        const focus = document.activeElement;
+        if (
+          cancelled ||
+          !target.isConnected ||
+          document.hidden ||
+          (v?.scale ?? 1) !== 1 ||
+          (field
+            ? focus !== field || !field.hasAttribute('aria-invalid')
+            : focus !== document.body && !wrap.contains(focus)) ||
+          (!drawer &&
+            (window.TDBScrollLock?.active ||
+              document.querySelector('.navbar10_menu-button.w--open,dialog[open]')))
+        )
+          return stop();
+        if (!target.getClientRects().length) return;
+        // A Share button can be visible while the entire thank-you text is behind the banner.
+        const text = field
+          ? target
+          : target.querySelector('.succes-message_container > div') || target;
+        const r = text.getBoundingClientRect(),
+          x = r.left + r.width / 2;
+        const top = v?.offsetTop || 0,
+          height = v?.height || innerHeight;
+        if (
+          r.height < 1 ||
+          (r.top >= top + 4 &&
+            r.bottom <= top + height - 4 &&
+            [0.1, 0.9].every((p) =>
+              text.contains(document.elementFromPoint(x, r.top + r.height * p)),
+            ))
+        )
+          return;
+        if (field) {
+          // Move the pair together within the open surface, never the page behind it.
+          const scroller = drawer
+            ? field.closest('#tdb-vip-drawer.is-open, [data-tdb-vip-entry-surface][open]')
+            : document.scrollingElement;
+          if (scroller)
+            scroller.scrollTop += (field.getBoundingClientRect().top + r.bottom - height) / 2 - top;
+        } else target.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      }
+      requestAnimationFrame(check);
+      setTimeout(check, 380);
+      setTimeout(() => {
+        check();
+        stop();
+      }, 780);
+    };
   }
   function prepare(form) {
     const pair = bind(form);
@@ -178,6 +267,7 @@
     if (issue) {
       issue.focus();
       issue.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+      feedback(form, issue)?.(messages(issue));
       return false;
     }
     if (phone.value !== a.value) phone.value = a.value;
@@ -201,7 +291,15 @@
       doc.off('ajaxSend', start);
       form.setAttribute('data-tdb-sending', '');
       form.setAttribute('aria-busy', 'true');
-      xhr.always(() => setTimeout(release, 0));
+      const reveal = feedback(form);
+      xhr.always((result) =>
+        setTimeout(() => {
+          release();
+          if (!reveal) return;
+          const state = result?.code === 200 ? '.w-form-done' : '.w-form-fail';
+          reveal(form.closest('.w-form')?.querySelector(state));
+        }, 0),
+      );
     }
     doc.on('ajaxSend', start);
     setTimeout(() => doc.off('ajaxSend', start), 0);
