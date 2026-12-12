@@ -150,6 +150,7 @@ html[data-smile-display="before-after"] .smile-grid_label-before{top:calc(50% - 
 .smile-share_choices a svg{width:1.35rem;height:1.35rem;fill:currentColor;stroke:none}
 .smile-share_choices .is-copied::before{content:"";width:.5em;height:.9em;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-.12em) rotate(45deg)}
 .smile-share a.smile-share_email{margin-top:.8rem;width:100%;letter-spacing:.04em}
+.smile-share_email+p{margin:0 auto .6rem;max-width:24rem;text-align:center;text-wrap:balance;font-size:max(.8rem,13px);line-height:1.55}
 .smile-share_email::before{content:"";background:currentColor;width:1.3rem;height:1.3rem;flex:none;mask:url('https://cdn.prod.website-files.com/677cf86cf9952f978d94d80c/6ae1d46d1c1a9f383cd4de00_tdb-contact-email.svg') center/contain no-repeat}
 .smile-share [role=status]:not(:empty){padding-top:.75rem;font-size:.9rem}
 .smile-share input{display:block;width:100%;background:transparent;color:#222;font-size:16px;margin-top:.5rem;border:1px solid #d6cab4;padding:.5rem}

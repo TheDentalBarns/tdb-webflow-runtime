@@ -326,7 +326,11 @@ test('shared links are snapshots, separate from local hearts, and ignore retired
     x.action('collection').click();
     const message = new URL(x.d.querySelector('dialog a').href).searchParams.get('text');
     assert.ok(message.endsWith('/tdb-content/smiles/002.001'));
-    const mail = new URL(x.d.querySelector('dialog .smile-share_email').href);
+    const email = x.d.querySelector('dialog .smile-share_email');
+    const note = email.nextElementSibling;
+    assert.equal(note.id,email.getAttribute('aria-describedby'));
+    assert.equal(note.textContent,'Tell us what you’re interested in so we can tailor your appointment to you.');
+    const mail = new URL(email.href);
     assert.equal(mail.pathname, 'smiles@thedentalbarns.com');
     assert.ok(mail.searchParams.get('body').endsWith('https://dentalbarns.webflow.io/smile-gallery#smiles=002.001'));
     x.w.localStorage.removeItem('tdb-saved-smiles-v1');
