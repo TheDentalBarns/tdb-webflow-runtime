@@ -297,19 +297,47 @@ test('the exact smile beats stale filters, and sharing keeps the case details wh
     assert.equal(x.d.querySelector('[data-smile-case-title]').textContent,'A');
     x.action('share','[data-smile-case-drawer]').click();
     const message = new URL(x.d.querySelector('dialog a').href).searchParams.get('text');
-    assert.match(message,/Aligners\nDr A · From £3,000 · 2 hours/);
-    assert.ok(message.endsWith('https://dentalbarns.webflow.io/tdb-content/smile/001'));
+    assert.equal(message, 'https://dentalbarns.webflow.io/tdb-content/share/001\n\n*Treatment*\n💎 Aligners\n🌿 Dr A\n\n💷 From £3,000\n🕒 2 hours');
     assert.equal(x.d.querySelector('dialog .smile-share_preview img').src,'https://cdn.prod.website-files.com/smile-A.webp');
     assert.ok(x.d.querySelector('dialog .tdb-drawer_close .tdb-drawer_close-icon'));
     assert.ok(x.d.querySelector('dialog a[href^="https://wa.me/"] svg'));
     const mail = new URL(x.d.querySelector('dialog .smile-share_email').href);
     assert.equal(mail.protocol,'mailto:');
     assert.equal(mail.pathname,'smiles@thedentalbarns.com');
+    assert.match(mail.searchParams.get('body'),/Aligners\r\nDr A · From £3,000 · 2 hours/);
+    assert.doesNotMatch(mail.searchParams.get('body'),/💎|🌿|💷|🕒|\/tdb-content\//);
     assert.ok(mail.searchParams.get('body').endsWith('https://dentalbarns.webflow.io/smile-gallery#smile=001'));
     assert.doesNotMatch(message,/utm_source|treatments=|cdn\./);
     x.action('copy').click(); await tick();
     assert.equal(x.d.querySelector('dialog input').value,'https://dentalbarns.webflow.io/tdb-content/smile/001');
     assert.equal(x.w.localStorage.length,0);
+  } finally { x.close(); }
+});
+
+test('WhatsApp lists treatments on their own lines while the share dialog keeps the full names', async () => {
+  const x = galleryWithSaves({cases:[
+    ['Closing gaps and evening the smile line', 'From £1,580', ['Enlighten® Teeth Whitening','Composite Bonding'], 'Dr Keely Thorne', '2 Hours',''],
+    ['Smile B', '', ['Invisalign®'], '', '', ''],
+  ]});
+  try {
+    await x.w.TDBSmilePage.mount();
+    x.action('share','[data-smile-slug$="001"]').click();
+    const getMessage = () => new URL(x.d.querySelector('dialog a').href).searchParams.get('text');
+    assert.equal(getMessage(),[
+      'https://dentalbarns.webflow.io/tdb-content/share/001',
+      '',
+      '*Treatment*',
+      '💎 Enlighten®',
+      '💎 Composite bonding',
+      '🌿 Dr Keely Thorne',
+      '',
+      '💷 From £1,580',
+      '🕒 2 hours',
+    ].join('\n'));
+    assert.equal(x.d.querySelector('.smile-share_preview p').textContent,'Enlighten® Teeth Whitening · Composite Bonding');
+    x.d.querySelector('dialog .tdb-drawer_close').click();
+    x.action('share','[data-smile-slug$="002"]').click();
+    assert.equal(getMessage(),'https://dentalbarns.webflow.io/tdb-content/share/002\n\n*Treatment*\n💎 Invisalign®');
   } finally { x.close(); }
 });
 

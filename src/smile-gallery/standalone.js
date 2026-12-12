@@ -146,6 +146,32 @@
     return row;
   }
 
+  function whatsAppSmile(item, direct) {
+    const duration = item.duration.toLowerCase();
+    const treatments = item.treatments.map((name) => {
+      if (name === 'Enlighten® Teeth Whitening') return 'Enlighten®';
+      if (name === 'Composite Bonding') return 'Composite bonding';
+      return name;
+    });
+    // The staging card already shows the invitation and case title above the
+    // message. Keep them in the caption on hosts without that preview route.
+    const opening =
+      location.hostname === 'dentalbarns.webflow.io'
+        ? new URL('/tdb-content/share/' + item.code, location.origin).href
+        : ['Check out this Smile at The Dental Barns', item.title, direct.href].join('\n');
+    const care = [
+      treatments.length && '*Treatment*',
+      ...treatments.map((name) => '💎 ' + name),
+      item.clinician && '🌿 ' + item.clinician,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    const costAndTime = [item.price && '💷 ' + item.price, duration && '🕒 ' + duration]
+      .filter(Boolean)
+      .join('\n');
+    return [opening, care, costAndTime].filter(Boolean).join('\n\n');
+  }
+
   function shareSmiles(host, item, codes) {
     // A link only includes the selected public references. Never inherit campaign
     // query strings, a visitor's filters or their other favourites.
@@ -192,8 +218,8 @@
     details.textContent = item
       ? facts
       : 'Anyone with the link can view this selection without signing in. Later changes stay private.';
-    sheet.querySelector('a').href =
-      'https://wa.me/?text=' + encodeURIComponent(text + '\n' + url.href);
+    const caption = item ? whatsAppSmile(item, direct) : text + '\n' + url.href;
+    sheet.querySelector('a').href = 'https://wa.me/?text=' + encodeURIComponent(caption);
     const greeting = item
       ? 'I’d like to discuss this smile.'
       : 'I’d like to discuss these saved smiles.';
