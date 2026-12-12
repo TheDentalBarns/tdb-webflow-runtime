@@ -239,6 +239,134 @@ function setup({
     },
   };
 }
+function galleryWithSaves(options) {
+  const x = setup(options);
+  x.d.querySelectorAll('[data-tdb-sg-case]').forEach((card, index) => {
+    card.dataset.smileSlug = 'published-smile-' + String(index + 1).padStart(3, '0');
+  });
+  x.w.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  x.w.HTMLDialogElement.prototype.close = function () { this.open = false; this.onclose?.(); };
+  x.action = (name, scope = '') => x.d.querySelector(scope + ' [data-smile-action="' + name + '"]');
+  x.results = () => [...x.d.querySelectorAll('[data-tdb-sg-case]:not([hidden]) [data-tdb-sg-title]')]
+    .map(node => node.textContent).join('');
+  return x;
+}
+
+test('private hearts sync between grid, drawer and both filters, survive reset and unmount cleanly', async () => {
+  const x = galleryWithSaves();
+  try {
+    await x.w.TDBSmilePage.mount();
+    x.action('save', '[data-tdb-sg-case]').click();
+    assert.equal(x.opened, 0);
+    assert.equal(x.w.localStorage.getItem('tdb-saved-smiles-v1'),'["002"]');
+    for (const button of x.d.querySelectorAll('[data-smile-action="saved"]'))
+      assert.match(button.textContent, /\(1\)/);
+    x.d.querySelector('[data-smile-grid-photo]').click();
+    assert.equal(x.action('save','[data-smile-case-drawer]').getAttribute('aria-pressed'),'true');
+    x.d.querySelector('[data-smile-case-next]').click();
+    x.action('save','[data-smile-case-drawer]').click();
+    assert.equal(x.action('save','[data-smile-slug$="003"]').getAttribute('aria-pressed'),'true');
+    x.w.TDBSmilePage.destroy();
+    assert.equal(x.d.querySelectorAll('.smile-tools_row,.smile-tools_views,.smile-tools_notice').length,0);
+    await x.w.TDBSmilePage.mount();
+    x.action('saved','[data-smile-embedded-filter]').click(); await tick();
+    assert.equal(x.results(),'BC');
+    x.d.querySelector('[data-smile-embedded-filter] [data-smile-filter-reset]').click(); await tick();
+    assert.equal(x.results(),'BCA');
+    assert.equal(x.w.localStorage.getItem('tdb-saved-smiles-v1'),'["002","003"]');
+    x.action('saved','[data-smile-filter-panel]').click();
+    assert.equal(x.results(),'BCA');
+    x.d.querySelector('[data-smile-filter-apply]').click(); await tick();
+    assert.equal(x.results(),'BC');
+    x.action('save','[data-smile-slug$="003"]').click(); await tick();
+    assert.equal(x.results(),'B');
+    x.action('save','[data-smile-slug$="002"]').click(); await tick();
+    assert.equal(x.results(),'');
+    assert.match(x.d.querySelector('.smile-saved h3').textContent,/No saved smiles/);
+    assert.equal(x.d.querySelector('[data-smile-filter-apply]').getAttribute('aria-label'),'View saved');
+    x.action('all','.smile-saved').click(); await tick();
+    assert.equal(x.results(),'BCA');
+  } finally { x.close(); }
+});
+
+test('the exact smile beats stale filters, and sharing keeps the case details while dropping tracking parameters', async () => {
+  const x = galleryWithSaves({display:'?treatments=bonding&utm_source=test#smile=001',saved:{clinician:'Dr B'}});
+  try {
+    await x.w.TDBSmilePage.mount();
+    assert.equal(x.opened,1);
+    assert.equal(x.d.querySelector('[data-smile-case-title]').textContent,'A');
+    x.action('share','[data-smile-case-drawer]').click();
+    const message = new URL(x.d.querySelector('dialog a').href).searchParams.get('text');
+    assert.match(message,/Aligners\nDr A · From £3,000 · 2 hours/);
+    assert.ok(message.endsWith('https://dentalbarns.webflow.io/smile-gallery#smile=001'));
+    assert.doesNotMatch(message,/utm_source|treatments=|cdn\./);
+    x.action('copy').click(); await tick();
+    assert.equal(x.d.querySelector('dialog input').value,'https://dentalbarns.webflow.io/smile-gallery#smile=001');
+    assert.equal(x.w.localStorage.length,0);
+  } finally { x.close(); }
+});
+
+test('shared links are snapshots, separate from local hearts, and ignore retired numbers', async () => {
+  const x = galleryWithSaves({display:'#smiles=001.003.999.003'});
+  try {
+    x.w.localStorage.setItem('tdb-saved-smiles-v1','["002"]');
+    await x.w.TDBSmilePage.mount();
+    assert.equal(x.results(),'CA');
+    assert.equal(x.w.localStorage.getItem('tdb-saved-smiles-v1'),'["002"]');
+    x.action('save','[data-smile-slug$="001"]').click();
+    x.action('saved','[data-smile-embedded-filter]').click(); await tick();
+    assert.equal(x.results(),'BA');
+    x.action('collection').click();
+    const message = new URL(x.d.querySelector('dialog a').href).searchParams.get('text');
+    assert.ok(message.endsWith('#smiles=002.001'));
+    x.w.localStorage.removeItem('tdb-saved-smiles-v1');
+    x.w.dispatchEvent(new x.w.StorageEvent('storage',{key:'tdb-saved-smiles-v1'})); await tick();
+    assert.equal(x.results(),'');
+  } finally { x.close(); }
+});
+
+test('unavailable storage keeps hearts usable and discloses the temporary state', async () => {
+  const x = galleryWithSaves();
+  try {
+    Object.defineProperty(x.w,'localStorage',{get(){ throw new Error('unavailable'); }});
+    await x.w.TDBSmilePage.mount();
+    x.action('save','[data-tdb-sg-case]').click();
+    assert.match(x.d.querySelector('.smile-tools_notice').textContent,/visit only/);
+    x.action('show-saved').click(); await tick();
+    assert.equal(x.results(),'B');
+    assert.match(x.d.querySelector('.smile-saved p').textContent,/only while/);
+  } finally { x.close(); }
+});
+
+test('invalid or ambiguous codes never open a different smile', async () => {
+  const x = galleryWithSaves({display:'#smile=001'});
+  try {
+    x.d.querySelector('[data-smile-slug$="002"]').dataset.smileSlug='another-001';
+    await x.w.TDBSmilePage.mount();
+    assert.equal(x.opened,0);
+    assert.equal(x.results(),'');
+    assert.equal(x.action('share','[data-smile-slug$="001"]'),null);
+    x.action('all','.smile-saved').click(); await tick();
+    assert.equal(x.results(),'BCA');
+  } finally { x.close(); }
+});
+
+test('same-tab share links reopen their target and never override the viewer’s saved collection', async () => {
+  const x = galleryWithSaves();
+  try {
+    await x.w.TDBSmilePage.mount();
+    x.action('save','[data-smile-slug$="002"]').click();
+    for (const hash of ['#smiles=001.003','#smile=003']) {
+      x.w.history.replaceState(null,'',hash);
+      x.w.dispatchEvent(new x.w.Event('hashchange'));
+      await tick();
+      if (hash.startsWith('#smiles=')) assert.equal(x.results(),'CA');
+      else assert.equal(x.d.querySelector('[data-smile-case-title]').textContent,'C');
+    }
+    assert.equal(x.w.localStorage.getItem('tdb-saved-smiles-v1'),'["002"]');
+  } finally { x.close(); }
+});
+
 test('standalone mounts all native CMS cases by price and opens the selected square image', async () => {
   const x = setup({ display: '?display=before-after' });
   try {
