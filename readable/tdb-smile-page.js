@@ -441,8 +441,10 @@
     const refresh = () => {
       for (const image of images) {
         const src = original.getAttribute('src');
-        image.sizes = original.sizes;
-        image.srcset = original.srcset;
+        // Resetting an unchanged responsive source can fire load again while a
+        // cached CMS photo is already decoding.
+        if (image.sizes !== original.sizes) image.sizes = original.sizes;
+        if (image.srcset !== original.srcset) image.srcset = original.srcset;
         if (src && image.getAttribute('src') !== src) image.src = src;
       }
       moved = false;
@@ -713,7 +715,9 @@
           try {
             await image.decode?.();
           } catch {}
-          if (signal.aborted) return;
+          // A cached image and its load event can finish in different frames.
+          // Only the first completion owns the reveal.
+          if (signal.aborted || photo.dataset.smileImageReady === 'true') return;
           photo.dataset.smileImageReady = 'true';
           if (page.dataset.smilePageReady && !stage.dataset.smilePending)
             fadeContents(0, 1, fadeIn, photo, imageParts);
