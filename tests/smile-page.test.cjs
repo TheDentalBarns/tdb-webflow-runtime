@@ -329,6 +329,36 @@ test('private hearts sync between grid, drawer and both filters, survive reset a
   } finally { x.close(); }
 });
 
+test('only the requested public smile can start loading before the drawer is ready', async () => {
+  for (const hash of ['#smile=001', '#smile=999', '#smiles=001.002', '']) {
+    const x = galleryWithSaves({ display: hash });
+    let finish;
+    try {
+      const pending = new Promise(resolve => { finish = resolve; });
+      x.w.TDBModules.load = () => pending;
+      const drawer = x.d.querySelector('[data-smile-case-image]');
+      const mounted = x.w.TDBSmilePage.mount();
+      assert.equal(x.opened, 0);
+      if (hash === '#smile=001') {
+        assert.match(drawer.srcset, /smile-A-500/);
+        assert.equal(drawer.fetchPriority, 'high');
+        assert.equal(drawer.loading, 'eager');
+      } else assert.doesNotMatch(drawer.srcset, /smile-/);
+      assert.equal(x.d.querySelectorAll('[data-smile-grid-photo] img[loading=eager]').length, 0);
+      finish();
+      await mounted;
+      if (hash === '#smile=001') {
+        x.d.querySelector('[data-smile-case-next]').click();
+        assert.equal(drawer.fetchPriority, 'auto');
+        assert.equal(drawer.loading, 'lazy');
+      }
+    } finally {
+      finish();
+      x.close();
+    }
+  }
+});
+
 test('the exact smile beats stale filters, and sharing keeps the case details while dropping tracking parameters', async () => {
   const x = galleryWithSaves({display:'?treatments=bonding&utm_source=test#smile=001',saved:{clinician:'Dr B'}});
   try {

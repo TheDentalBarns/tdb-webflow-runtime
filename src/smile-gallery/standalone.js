@@ -506,14 +506,6 @@
     page.setAttribute('aria-busy', 'true');
     page.querySelector('[data-smile-page-retry]').hidden = true;
     try {
-      await Promise.all([
-        load('tdb-smile-page.css', undefined, 'style'),
-        load('tdb-drawer.js', () => !!window.TDBDrawer),
-        load('tdb-drawer.css', undefined, 'style'),
-        load('tdb-filters.js', () => !!window.TDBFilters),
-        load('tdb-ticker.js', () => !!window.TDBNativeTicker),
-      ]);
-      if (!window.TDBConsent?.allows()) throw new DOMException('Cancelled', 'AbortError');
       const payload = nativeCases();
       const saved = getSaved(),
         url = new URL(location.href);
@@ -526,6 +518,32 @@
           shared: favourites.valid((params.get('smiles') || '').split('.')),
         };
       };
+      const drawerRoot = document.querySelector('[data-smile-case-drawer]');
+      const reading = drawerRoot.querySelector('[data-smile-case-reading]');
+      const drawerPhoto = reading.querySelector('.smile-page_drawer-photo'),
+        drawerImage = drawerPhoto.querySelector('img');
+      const setCaseImage = (item, priority = false) => {
+        drawerImage.loading = priority ? 'eager' : 'lazy';
+        drawerImage.fetchPriority = priority ? 'high' : 'auto';
+        drawerImage.decoding = 'async';
+        drawerImage.sizes =
+          '(max-width: 767px) calc(100vw - 2.5rem), (max-width: 1200px) calc(100vw - 5rem), 75rem';
+        drawerImage.srcset = item.image.srcset;
+        drawerImage.src = item.image.src;
+        drawerImage.alt = item.image.alt;
+      };
+      // Start only a valid linked smile while the drawer dependencies load.
+      // Keep the same responsive source for the comparison and both photo layers.
+      const linked = readLink().initialCase;
+      if (linked) setCaseImage(linked, true);
+      await Promise.all([
+        load('tdb-smile-page.css', undefined, 'style'),
+        load('tdb-drawer.js', () => !!window.TDBDrawer),
+        load('tdb-drawer.css', undefined, 'style'),
+        load('tdb-filters.js', () => !!window.TDBFilters),
+        load('tdb-ticker.js', () => !!window.TDBNativeTicker),
+      ]);
+      if (!window.TDBConsent?.allows()) throw new DOMException('Cancelled', 'AbortError');
       let { hasLink, initialCase, shared } = readLink();
       let scope = !initialCase && hasLink ? 'shared' : 'all';
       let mode =
@@ -598,10 +616,8 @@
       const panel = dock.querySelector('[data-smile-filter-panel]');
       const toggle = dock.querySelector('[data-smile-filter-toggle]');
       const apply = panel.querySelector('[data-smile-filter-apply]');
-      const drawerRoot = document.querySelector('[data-smile-case-drawer]');
       const drawerPanel = drawerRoot.querySelector('[data-tdb-drawer-panel]');
       const close = drawerRoot.querySelector('[data-tdb-drawer-close]');
-      const reading = drawerRoot.querySelector('[data-smile-case-reading]');
       const previous = drawerRoot.querySelector('[data-smile-case-previous]');
       const next = drawerRoot.querySelector('[data-smile-case-next]');
       const motion = window.TDBMotion;
@@ -964,8 +980,6 @@
         counter.destroy();
         Object.values(tickers).forEach((t) => t.destroy());
       });
-      const drawerPhoto = reading.querySelector('.smile-page_drawer-photo'),
-        drawerImage = drawerPhoto.querySelector('img');
       const comparisons = new Map();
       let drawerComparison;
       const applyDisplay = () => {
@@ -994,11 +1008,28 @@
           position: 'absolute',
           visibility: 'hidden',
           pointerEvents: 'none',
-          display: 'flow-root',
-          width: reservedWidth + 'px',
+          display: 'grid',
         });
         measure.setAttribute('aria-hidden', 'true');
         reading.append(measure);
+        // Stack samples in one grid cell. The track takes its largest content
+        // size in one layout pass per field, even as the CMS grows.
+        const reserve = (sample, values, axis) => {
+          sample.style.gridArea = '1 / 1';
+          const samples = values.map((value) => {
+            const node = sample.cloneNode(false);
+            if (Array.isArray(value)) {
+              for (const name of value) {
+                const li = document.createElement('li');
+                li.textContent = name;
+                node.append(li);
+              }
+            } else node.textContent = value;
+            return node;
+          });
+          measure.replaceChildren(...samples);
+          return Math.ceil(measure.getBoundingClientRect()[axis]) + 'px';
+        };
         for (const field of ['title', 'treatments']) {
           const target = reading.querySelector('[data-smile-case-' + field + ']');
           const sample = target.cloneNode(false);
@@ -1006,39 +1037,23 @@
           sample.style.minHeight = '0';
           sample.style.margin = '0';
           sample.style.width = target.getBoundingClientRect().width + 'px';
-          measure.replaceChildren(sample);
-          let height = 0;
-          for (const item of payload.cases) {
-            if (field === 'treatments')
-              sample.replaceChildren(
-                ...item.treatments.map((text) => {
-                  const li = document.createElement('li');
-                  li.textContent = text;
-                  return li;
-                }),
-              );
-            else sample.textContent = item[field];
-            height = Math.max(height, sample.getBoundingClientRect().height);
-          }
-          target.style.minHeight = Math.ceil(height) + 'px';
+          target.style.minHeight = reserve(
+            sample,
+            payload.cases.map((item) => item[field]),
+            'height',
+          );
         }
         // Reserve each value's widest label so its neighbouring icon stays still.
+        measure.style.width = 'max-content';
         for (const field of ['price', 'duration', 'clinician']) {
           const slot = reading.querySelector('[data-smile-case-' + field + ']');
           const sample = document.createElement('span');
           sample.className = 'smile-page-fact_value';
-          Object.assign(sample.style, {
-            display: 'inline-block',
-            font: getComputedStyle(slot).font,
-            letterSpacing: getComputedStyle(slot).letterSpacing,
-          });
-          measure.replaceChildren(sample);
-          let width = 0;
-          for (const item of payload.cases) {
-            sample.textContent = item[field];
-            width = Math.max(width, sample.getBoundingClientRect().width);
-          }
-          slot.style.width = Math.ceil(width) + 'px';
+          const style = getComputedStyle(slot);
+          sample.style.font = style.font;
+          sample.style.letterSpacing = style.letterSpacing;
+          const labels = new Set(payload.cases.map((item) => item[field]));
+          slot.style.width = reserve(sample, [...labels], 'width');
         }
         measure.remove();
       };
@@ -1148,13 +1163,8 @@
         currentId = item.id;
         paintButtons(drawerActions, item);
         persist();
-        drawerImage.loading = 'lazy';
-        drawerImage.decoding = 'async';
-        drawerImage.sizes =
-          '(max-width: 767px) calc(100vw - 2.5rem), (max-width: 1200px) calc(100vw - 5rem), 75rem';
-        drawerImage.srcset = item.image.srcset;
-        drawerImage.src = item.image.src;
-        drawerImage.alt = item.image.alt;
+        if (drawerImage.src !== item.image.src || drawerImage.srcset !== item.image.srcset)
+          setCaseImage(item);
         drawerComparison?.refresh();
         for (const field of ['title', 'description'])
           reading.querySelector('[data-smile-case-' + field + ']').textContent = item[field];
@@ -1653,12 +1663,6 @@
         { passive: true },
       );
       await render();
-      document.fonts?.ready.then(() => {
-        if (!signal.aborted) {
-          reservedWidth = 0;
-          reserveCase();
-        }
-      });
       syncForms();
       updateDock();
       const controls = [collection, drawerActions, ...scopes.values(), ...rows.values()];
@@ -1689,6 +1693,14 @@
       };
       // Open a shared case immediately, without waiting for the grid fade behind it.
       if (hasLink && !signal.aborted) showLink();
+      if (document.fonts?.status === 'loading') {
+        document.fonts?.ready.then(() => {
+          if (!signal.aborted) {
+            reservedWidth = 0;
+            reserveCase();
+          }
+        });
+      }
       await revealContents();
       listen(window, 'hashchange', async () => {
         if (!/^#smiles?=/.test(location.hash)) return;
