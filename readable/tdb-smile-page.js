@@ -157,7 +157,9 @@
       return name;
     });
     const profile =
-      item.clinician === 'Dr Keely Thorne' ? 'https://www.instagram.com/drkeelythorne/' : '';
+      item.clinician === 'Dr Keely Thorne'
+        ? 'https://www.thedentalbarns.co.uk/team-members/dr-keely-thorne'
+        : '';
     // The gallery must be the first URL for a smile preview. WhatsApp sends
     // plain text, so keep the profile URL alongside the clinician below it.
     const link =
@@ -537,6 +539,8 @@
       const linked = readLink().initialCase;
       if (linked) setCaseImage(linked, true);
       await Promise.all([
+        // A direct case can arrive before the page reveals request shared motion.
+        linked && load('tdb-motion.js', () => Boolean(window.TDBMotion?.reduced)),
         load('tdb-smile-page.css', undefined, 'style'),
         load('tdb-drawer.js', () => !!window.TDBDrawer),
         load('tdb-drawer.css', undefined, 'style'),

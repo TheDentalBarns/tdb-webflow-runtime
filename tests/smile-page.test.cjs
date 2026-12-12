@@ -329,16 +329,74 @@ test('private hearts sync between grid, drawer and both filters, survive reset a
   } finally { x.close(); }
 });
 
+test('only one consent-released CMS smile can start ahead of the idle queue', async () => {
+  const loader = fs.readFileSync('src/runtime/smile-feature-loader.js', 'utf8');
+  const runtime = fs.readFileSync('src/runtime/runtime.js', 'utf8');
+  const link = '/smile-gallery#smile=002';
+  for (const [path, count, allowed, banner, expected] of [
+    [link, 1, true, false, 1],
+    [link, 1, false, false, 0],
+    [link, 1, true, true, 0],
+    [link, 2, true, false, 0],
+    [link, 0, true, false, 0],
+    ['/smile-gallery', 1, true, false, 0],
+    ['/smile-gallery#smiles=002.005', 1, true, false, 0],
+    ['/smile-gallery#smile=999', 1, true, false, 0],
+    ['/smile-gallery#smile=002.005', 1, true, false, 0],
+    ['/#smile=002', 1, true, false, 0],
+    ['/team-members/dr-keely-thorne#smile=002', 1, true, false, 0],
+  ]) {
+    const card = '<div data-tdb-sg-case data-smile-slug="case-002"></div>';
+    const {window: w} = new JSDOM('<main data-tdb-smile-page>' + card.repeat(count) + '</main>', {
+      url: 'https://dentalbarns.webflow.io' + path,
+      runScripts: 'outside-only',
+    });
+    try {
+      const requests = [];
+      let mounts = 0;
+      Object.defineProperty(w.document, 'readyState', {value: 'complete'});
+      Object.defineProperty(w.document, 'currentScript', {
+        value: {src: 'https://cdn.example/dist/tdb-runtime.js'},
+      });
+      w.TDBRuntimeModuleRoot = new w.URL('https://cdn.example/dist/');
+      w.CookieScript = {instance: {isOpen: () => banner}};
+      w.TDBConsent = {
+        allows: () => allowed,
+        subscribe(callback) {
+          callback();
+          return () => {};
+        },
+      };
+      w.TDBModules = {load: async url => { requests.push(url.pathname); }};
+      w.TDBSmilePage = {mount() { mounts++; }, destroy() {}};
+      w.eval(loader + '\n' + runtime);
+      assert.equal(!!w.TDBSmileFeatureLoader, Boolean(expected), path);
+      if (expected) w.prepareSmileFeatureLoader(); // Normal startup must reuse the same owner.
+      await tick();
+      assert.equal(mounts, expected, path);
+      assert.deepEqual(requests, expected ? ['/dist/tdb-smile-page.js'] : [], path);
+    } finally {
+      w.TDBRuntime?.destroy();
+      w.close();
+    }
+  }
+});
+
 test('only the requested public smile can start loading before the drawer is ready', async () => {
   for (const hash of ['#smile=001', '#smile=999', '#smiles=001.002', '']) {
     const x = galleryWithSaves({ display: hash });
     let finish;
     try {
       const pending = new Promise(resolve => { finish = resolve; });
-      x.w.TDBModules.load = () => pending;
+      const requests = [];
+      x.w.TDBModules.load = url => {
+        requests.push(url.pathname);
+        return pending;
+      };
       const drawer = x.d.querySelector('[data-smile-case-image]');
       const mounted = x.w.TDBSmilePage.mount();
       assert.equal(x.opened, 0);
+      assert.equal(requests.includes('/dist/tdb-motion.js'), hash === '#smile=001');
       if (hash === '#smile=001') {
         assert.match(drawer.srcset, /smile-A-500/);
         assert.equal(drawer.fetchPriority, 'high');
@@ -406,7 +464,7 @@ test('WhatsApp lists treatments on their own lines while the share dialog keeps 
       '',
       '*Cosmetic Lead*',
       '💫 Dr Keely Thorne',
-      'https://www.instagram.com/drkeelythorne/',
+      'https://www.thedentalbarns.co.uk/team-members/dr-keely-thorne',
     ].join('\n'));
     assert.equal(x.d.querySelector('.smile-share_preview p').textContent,'Enlighten® Teeth Whitening · Composite Bonding');
     x.d.querySelector('dialog .tdb-drawer_close').click();

@@ -599,10 +599,10 @@
         "src/runtime/home-scroll-test.js",
         "src/runtime/runtime.js"
       ],
-      "sha256": "508a521ecd34f0749656a109e05cb0f012133a6c1e94b2726fde62260d03038f",
-      "raw": 96536,
-      "gzip": 26368,
-      "brotli": 22708
+      "sha256": "837d29aa88356ef16ce182e3b0d834a9283a63dd43a1d9605b5165200992a5a6",
+      "raw": 96951,
+      "gzip": 26500,
+      "brotli": 22825
     },
     "dist/tdb-service-awards.js": {
       "sources": [
@@ -644,10 +644,10 @@
       "sources": [
         "src/smile-gallery/standalone.js"
       ],
-      "sha256": "b266c5268cf20f057e69fb15515d5b3457a623b52320cd0f128a18de6833db4e",
-      "raw": 36295,
-      "gzip": 12589,
-      "brotli": 11329
+      "sha256": "e3ad670158e70f68ab7b4404ccbd4bf95bc2adb7b716534e1e0ddde9aff9955b",
+      "raw": 36377,
+      "gzip": 12616,
+      "brotli": 11385
     },
     "dist/tdb-start.min.js": {
       "sources": [

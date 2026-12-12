@@ -5020,9 +5020,25 @@ function createHomeScrollTest() {
       },
       { passive: true, signal },
     );
+  // A shared case is an explicit request. The normal idle turn reuses this
+  // same loader. Unknown or ambiguous CMS references stay on the usual path.
+  function startLinkedSmile() {
+    const code = /^#smile=(\d{3,8})$/.exec(window.location.hash)?.[1];
+    if (!code || !window.TDBConsent?.allows() || window.CookieScript?.instance?.isOpen?.()) return;
+    const cards = document.querySelectorAll(
+      '[data-tdb-smile-page] [data-tdb-sg-case][data-smile-slug$="-' + code + '"]',
+    );
+    if (cards.length !== 1) return;
+    try {
+      prepareSmileFeatureLoader();
+    } catch (error) {
+      console.warn('TDB Smile Gallery: retrying at normal startup.', error);
+    }
+  }
   // The consent handoff occurs after DOM preparation. Keep direct loading safe too.
   function start() {
     joinVIP();
+    if (window.location?.pathname === '/smile-gallery') startLinkedSmile();
     if (typeof createHomePaintWindow === 'function') homePaintWindow = createHomePaintWindow();
     if (typeof createHomeScrollTest === 'function') homeScrollTest = createHomeScrollTest();
     window.TDBHoldAudioLoader?.start();
