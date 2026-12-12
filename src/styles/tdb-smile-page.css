@@ -77,7 +77,6 @@ html[data-smile-display="before-after"] .smile-grid_label-before{top:calc(50% - 
 .smile-page_drawer-copy{max-width:none;margin:0;overflow:hidden;position:relative}
 .smile-page_case-title{font-size:1rem;line-height:1.6;font-weight:400;text-transform:uppercase;letter-spacing:.04em;margin:0 0 1.25rem;min-height:0}
 .smile-page_case-description{line-height:1.8;margin:0;padding-top:1.5rem;min-height:0}
-.smile-page_case-treatment-row{display:block;padding:0 0 1.5rem;border:0;border-bottom:1px solid #d6cab4;color:#888;min-height:var(--smile-treatment-space,6.25rem)}
 .smile-page_case-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;border:0;padding:0 0 1.5rem;gap:0;color:#888;margin:0}
 .smile-page_case-fact{display:flex;justify-content:center;align-items:center;gap:.4rem;min-width:0;font-size:.85rem;padding:0 .65rem;border-left:1px solid #d6cab4}
 
@@ -105,38 +104,26 @@ html[data-smile-display="before-after"] .smile-grid_label-before{top:calc(50% - 
  .smile-page_case-fact:last-child{flex-basis:auto}
 }
 
-/* The gallery's own interaction layer. Keep actions clear of draggable photographs. */
-.smile-tools_symbols{position:absolute;width:0;height:0;overflow:hidden;pointer-events:none}
-.smile-tools_row,.smile-tools_views,.smile-saved,.smile-saved_actions,.smile-tools_notice,.smile-share_top,.smile-share_choices{display:flex;align-items:center;justify-content:space-between;gap:1rem}
-.smile-tools_button,.smile-share a{color:inherit;background:transparent;border:0;display:inline-flex;align-items:center;justify-content:center;gap:.6rem;min-height:44px;min-width:44px;padding:.4rem 0;font:inherit;font-size:max(.78rem,12px);font-weight:400;line-height:1.4;letter-spacing:.065em;text-decoration:none;text-transform:uppercase;cursor:pointer;touch-action:manipulation;transition:color .2s,background-color .2s,opacity .2s}
-.smile-tools_button svg{width:1.45rem;height:1.45rem;min-width:20px;min-height:20px;fill:transparent;stroke:currentColor;stroke-width:1.15;transition:fill .25s;pointer-events:none}
-.smile-tools_button[aria-pressed=true] svg{fill:currentColor}
-.smile-tools_button:focus-visible,.smile-share :is(a,button):focus-visible{outline:2px solid currentColor;outline-offset:2px}
-.smile-tools_row{margin-top:1.15rem;color:#424039}
-.smile-tools_row[hidden],.smile-tools_notice[hidden],.smile-saved[hidden],.smile-tools_button[hidden]{display:none!important}
-.smile-grid_item:has(.smile-tools_row){padding-bottom:1rem}
-.smile-page_drawer-copy:has(.smile-tools_row:not([hidden])) .smile-page_case-treatment-row{border:0;padding-bottom:0;min-height:auto}
-.smile-page_drawer-copy .smile-tools_row{margin-top:.75rem;padding-bottom:.9rem;border-bottom:1px solid #d6cab4}
+/* Webflow reserves the controls, icon slots, rules and dialog at each breakpoint. */
+:is(.smile-tools_row,.smile-tools_views,.smile-saved):not([inert]){opacity:1}
+:is(.smile-tools_row,.smile-tools_notice,.smile-tools_button,.smile-share_feedback)[hidden]{display:none!important}
 [data-smile-page-stage][data-smile-pending] :is(.smile-tools_row,.smile-saved){pointer-events:none;opacity:0}
-[data-smile-page-stage]{overflow-anchor:none}
-.smile-tools_views{grid-column:1/-1;justify-content:flex-start;gap:clamp(.9rem,3vw,2.5rem);color:#666052}
-.smile-tools_views button{position:relative;min-height:max(44px,3.6rem);letter-spacing:.04em;white-space:nowrap}
-.smile-tools_views button::after{content:"";position:absolute;inset:auto 0 -1px;height:2px;background:currentColor;transform:scaleX(0);transition:transform .3s}
-.smile-tools_views button[aria-pressed=true]{color:#222}
-.smile-tools_views button[aria-pressed=true]::after{transform:scaleX(1)}
-.smile-tools_views [hidden],:is([data-smile-view-results],[data-smile-filter-apply])[data-empty-saved] .smile-filter_action-label{display:none!important}
+.smile-saved_actions .smile-tools_button:not([hidden]){display:inline-flex}
+.smile-tools_button{transition:color .2s,background-color .2s,opacity .2s}
+.smile-tools_icon{transition:fill .25s}
+.smile-tools_button[aria-pressed=true] .smile-tools_icon{fill:currentColor}
+.smile-tools_button:focus-visible,.smile-share :is(a,button):focus-visible{outline:2px solid currentColor;outline-offset:2px}
+@media(hover:hover){.smile-tools_button:hover{opacity:.68}}
+.smile-tools_indicator{transform:scaleX(0);transition:transform .3s}
+.smile-tools_views [aria-pressed=true]{color:#222}
+.smile-tools_views [aria-pressed=true] .smile-tools_indicator{transform:scaleX(1)}
+:is([data-smile-view-results],[data-smile-filter-apply])[data-empty-saved] .smile-filter_action-label{display:none!important}
 :is([data-smile-view-results],[data-smile-filter-apply])[data-empty-saved]::after{content:"View saved"}
-.smile-saved{color:#222;gap:1.25rem;padding:0 0 1.4rem;border-bottom:1px solid #d6cab4;margin-bottom:2rem}
-.smile-saved_actions{gap:clamp(1rem,2vw,2rem);flex-shrink:0}
-.smile-saved_actions button{white-space:nowrap}
-.smile-saved [data-smile-action=collection] span{margin-left:-.32rem}
-.smile-saved [data-smile-action=clear]{color:#665e53}
-.smile-saved h3,.smile-share h3{margin:0;font-size:1.1rem;line-height:1.6;letter-spacing:.055em;text-transform:uppercase;font-weight:400}
-.smile-saved p,.smile-share p{font-size:max(.88rem,13px);line-height:1.7;color:#5d584d;margin:.45rem 0 0}
-.smile-tools_notice{position:fixed;left:50%;bottom:calc(6.75rem + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:rgba(0,0,0,.8);border:1px solid rgba(255,255,255,.3);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);color:white;z-index:15;min-height:3.6rem;width:max-content;max-width:90vw;padding:.35rem 1.5rem;border-radius:2rem;font-size:max(.84rem,13px);line-height:1.5;gap:1.35rem}
-.smile-tools_notice button{flex-shrink:0;color:#ebe2d2;letter-spacing:.04em}
-.smile-tools_notice button::before{content:"";height:1.1em;width:1px;margin-right:.6rem;background:#fff5}
-.smile-share{position:fixed;inset:0;border:0;padding:0;margin:auto;background:#f9f2e6;color:#222;width:min(90vw,34rem);max-height:85dvh;overflow:auto;overscroll-behavior:contain;box-shadow:0 10px 50px #0002}
+@media(max-width:767px){
+ .smile-tools_views:has([data-smile-action=shared]:not([hidden])){justify-content:space-between;gap:.3rem}
+ .smile-tools_views:has([data-smile-action=shared]:not([hidden])) button{letter-spacing:.015em}
+}
+.smile-share_choices .is-copied::before{content:"";width:.5em;height:.9em;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-.12em) rotate(45deg)}
 .smile-share:not([open]){display:none}
 .smile-share::backdrop{background:rgb(18 16 12 / 55%)}
 /* The same entrance on pointer and touch. End the fade before the travel ends. */
@@ -146,49 +133,3 @@ html[data-tdb-motion=full] .smile-share[open][data-exiting]{animation:tdb-share-
 html[data-tdb-motion=full] .smile-share[open][data-exiting]::backdrop{animation:tdb-share-shade calc(220ms * var(--tdb-accordion-pace,1)) linear both}
 @keyframes tdb-share-exit{from{transform:var(--exit-from);opacity:var(--exit-alpha)}77%{opacity:0}to{transform:translateY(28px);opacity:0}}
 @keyframes tdb-share-shade{from{opacity:var(--exit-alpha,1)}to{opacity:0}}
-.smile-share_body{padding:0 2rem 1rem}
-.smile-share_top{margin:0 -2rem 1.75rem;padding:1rem 2rem;background:#222;color:#d6cab4;letter-spacing:.075em;text-transform:uppercase;font-size:.91rem}
-.smile-share_top .tdb-drawer_close{position:static;flex-shrink:0}
-.smile-share_preview{display:flex;align-items:center;gap:1.3rem}
-.smile-share_preview img{width:32%;aspect-ratio:1;object-fit:contain;flex:none}
-.smile-share_choices{margin-top:1.5rem;justify-content:flex-start;gap:.5rem;border-top:1px solid #d6cab4;border-bottom:1px solid #d6cab4;padding:.9rem 0}
-.smile-share_choices .smile-tools_button{flex:1;white-space:nowrap;letter-spacing:.035em}
-.smile-share_choices a.smile-tools_button{color:#f9f2e6;background:#222;padding:.55rem 1rem;border-radius:3rem}
-.smile-share_choices a svg{width:1.35rem;height:1.35rem;fill:currentColor;stroke:none}
-.smile-share_choices .is-copied::before{content:"";width:.5em;height:.9em;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-.12em) rotate(45deg)}
-.smile-share a.smile-share_email{margin-top:.8rem;width:100%;letter-spacing:.04em}
-.smile-share_email+p{margin:0 auto .6rem;max-width:24rem;text-align:center;text-wrap:balance;font-size:max(.8rem,13px);line-height:1.55}
-.smile-share_email::before{content:"";background:currentColor;width:1.3rem;height:1.3rem;flex:none;mask:url('https://cdn.prod.website-files.com/677cf86cf9952f978d94d80c/6ae1d46d1c1a9f383cd4de00_tdb-contact-email.svg') center/contain no-repeat}
-.smile-share [role=status]:not(:empty){padding-top:.75rem;font-size:.9rem}
-.smile-share input{display:block;width:100%;background:transparent;color:#222;font-size:16px;margin-top:.5rem;border:1px solid #d6cab4;padding:.5rem}
-@media(hover:hover){.smile-tools_button:hover,.smile-share a:hover{opacity:.68}}
-@media(max-width:1100px){
- .smile-saved p{min-height:3.4em}
- .smile-saved [data-smile-action=collection] span{display:none}
-}
-@media(max-width:767px){
- .smile-saved{align-items:stretch;flex-direction:column;gap:.5rem;margin-bottom:1.5rem;padding-bottom:.8rem}
- .smile-saved_actions{gap:.55rem;min-height:44px}
- .smile-saved_actions button{letter-spacing:.025em;gap:.35rem}
-}
-@media(max-width:540px){
- .smile-share_body{padding:0 1.25rem .75rem}
- .smile-share_top{margin:0 -1.25rem 1.25rem;padding:.8rem 1.25rem}
- .smile-share_preview{align-items:flex-start;gap:1rem}
- .smile-share_preview img{width:30%}
- .smile-share_preview h3{font-size:.95rem}
- .smile-share_choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem;padding:.75rem 0;margin-top:1rem}
- .smile-share_choices a.smile-tools_button{padding:.5rem;gap:.4rem}
- .smile-share_choices [data-smile-action=more]{grid-column:1/-1}
- .smile-tools_notice{padding:.25rem 1.15rem;gap:1rem}
- .smile-tools_views{gap:1.1rem}
- .smile-tools_views button{gap:.4rem}
- .smile-tools_views:has([data-smile-action=shared]:not([hidden])){justify-content:space-between;gap:.3rem}
- .smile-tools_views:has([data-smile-action=shared]:not([hidden])) button{letter-spacing:.015em}
-}
-@media(max-width:360px){
- .smile-saved_actions button{font-size:11px;letter-spacing:0}
- .smile-tools_notice{padding:.25rem 1rem;gap:.7rem;font-size:12px}
- .smile-tools_notice button::before{margin-right:.1rem}
- .smile-share a.smile-share_email{font-size:11px}
-}

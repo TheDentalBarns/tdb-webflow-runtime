@@ -113,38 +113,10 @@
     };
   }
 
-  // One pair of the Instagram glyphs for the whole page. Use references so the heart
-  // can fill with currentColor without repeating paths or loading another icon set.
-  function actionIcons() {
-    const holder = document.createElement('div');
-    holder.setAttribute('aria-hidden', 'true');
-    holder.className = 'smile-tools_symbols';
-    holder.innerHTML =
-      '<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0"><defs>' +
-      '<path id="smile-tools-heart" d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/>' +
-      '<g id="smile-tools-share"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></g></defs></svg>';
-    return holder;
-  }
-  function control(action, label, icon) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'smile-tools_button';
-    button.dataset.smileAction = action;
-    if (icon) {
-      button.innerHTML =
-        '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#smile-tools-' +
-        icon +
-        '"/></svg>';
-    }
-    button.append(label);
-    return button;
-  }
-  function actionRow() {
-    const row = document.createElement('div');
-    row.className = 'smile-tools_row';
-    row.append(control('save', 'Save', 'heart'), control('share', 'Share', 'share'));
-    return row;
-  }
+  const getAction = (root, name) => root.querySelector('[data-smile-action="' + name + '"]');
+  const setLabel = (button, text) => {
+    button.querySelector('span').textContent = text;
+  };
 
   function veneerLabel(name, description) {
     // The gallery has no count field. Only use explicit porcelain veneer
@@ -184,8 +156,10 @@
       if (name === 'e.max® Porcelain Veneers') return veneerLabel(name, item.description);
       return name;
     });
-    const lead =
-      item.clinician === 'Dr Keely Thorne' ? 'Dr Keely Thorne (@drkeelythorne)' : item.clinician;
+    const profile =
+      item.clinician === 'Dr Keely Thorne' ? 'https://www.instagram.com/drkeelythorne/' : '';
+    // The gallery must be the first URL for a smile preview. WhatsApp sends
+    // plain text, so keep the profile URL alongside the clinician below it.
     const link =
       location.hostname === 'dentalbarns.webflow.io'
         ? new URL('/tdb-content/share/' + item.code, location.origin).href
@@ -193,14 +167,16 @@
     return [
       timing,
       treatments.length && ['*Treatment*', ...treatments.map((name) => '💎 ' + name)].join('\n'),
-      lead && '*Cosmetic Lead*\n💫 ' + lead,
-      'Explore this smile and find inspiration for yours at The Dental Barns.\n' + link,
+      'Explore this smile and find inspiration for yours at The Dental Barns.',
+      link,
+      item.clinician &&
+        ['*Cosmetic Lead*', '💫 ' + item.clinician, profile].filter(Boolean).join('\n'),
     ]
       .filter(Boolean)
       .join('\n\n');
   }
 
-  function shareSmiles(host, item, codes) {
+  function shareSmiles(host, sheet, item, codes) {
     // A link only includes the selected public references. Never inherit campaign
     // query strings, a visitor's filters or their other favourites.
     const group = item ? 'smile' : 'smiles';
@@ -221,25 +197,14 @@
       ? item.treatments.join(' · ')
       : codes.length + (codes.length === 1 ? ' smile' : ' smiles') + ' from The Dental Barns';
     const text = [title, summary, facts, item ? 'The Dental Barns' : ''].filter(Boolean).join('\n');
-    const sheet = document.createElement('dialog');
-    sheet.className = 'smile-share';
-    sheet.setAttribute('aria-labelledby', 'smile-share-title');
-    // WhatsApp mark from Simple Icons. Reuse the site's own close and mail glyphs.
-    sheet.innerHTML =
-      '<div class="smile-share_body"><div class="smile-share_top"><span></span>' +
-      '<button class="tdb-drawer_close" type="button" aria-label="Close share options"><span aria-hidden="true" class="tdb-drawer_close-icon"></span></button></div>' +
-      '<div class="smile-share_preview"><div><h3 id="smile-share-title"></h3><p></p><p></p></div></div>' +
-      '<div class="smile-share_choices"><a class="smile-tools_button" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>WhatsApp</a></div>' +
-      '<a class="smile-tools_button smile-share_email" aria-describedby="smile-share-note">Share with The Dental Barns</a>' +
-      '<p id="smile-share-note">Tell us what you’re interested in so we can tailor your appointment to you.</p>' +
-      '<div role="status"></div></div>';
+    const image = sheet.querySelector('.smile-share_preview img');
     if (item) {
-      const image = document.createElement('img');
       image.alt = item.image.alt || 'Before and after';
       image.src = item.image.src;
-      sheet.querySelector('.smile-share_preview').prepend(image);
-    }
-    sheet.querySelector('span').textContent = item ? 'Share this smile' : 'Share collection';
+    } else image.remove();
+    sheet.querySelector('.smile-share_top span').textContent = item
+      ? 'Share this smile'
+      : 'Share collection';
     sheet.querySelector('h3').textContent = title;
     const [treatment, details] = sheet.querySelectorAll('p');
     treatment.textContent = summary;
@@ -260,32 +225,29 @@
           .join('\n')
           .replace(/\n/g, '\r\n'),
       );
-    const choices = sheet.querySelector('.smile-share_choices');
     const feedback = sheet.querySelector('[role="status"]');
     const manualCopy = () => {
-      const field = document.createElement('input');
-      field.readOnly = true;
+      if (!sheet.open) return;
+      const field = feedback.querySelector('input');
       field.value = url.href;
-      field.setAttribute('aria-label', 'Link to copy');
-      feedback.replaceChildren('Select and copy this link', field);
+      feedback.hidden = false;
       field.focus();
       field.select();
     };
-    const copy = control('copy', 'Copy link');
-    copy.setAttribute('aria-live', 'polite');
+    const copy = getAction(sheet, 'copy');
+    const copyLabel = copy.textContent.trim();
     let resetCopy;
-    choices.append(copy);
     copy.onclick = async () => {
       try {
         await navigator.clipboard.writeText(url.href);
         if (!sheet.open) return;
         clearTimeout(resetCopy);
-        feedback.replaceChildren();
-        copy.textContent = 'Copied';
+        feedback.hidden = true;
+        setLabel(copy, 'Copied');
         copy.classList.add('is-copied');
         resetCopy = setTimeout(() => {
           copy.classList.remove('is-copied');
-          copy.textContent = 'Copy link';
+          setLabel(copy, copyLabel);
         }, 2200);
       } catch {
         manualCopy();
@@ -312,8 +274,8 @@
       if (sheet.open) sheet.close();
     };
     if (navigator.share) {
-      const more = control('more', 'More options');
-      choices.append(more);
+      const more = getAction(sheet, 'more');
+      more.hidden = false;
       more.onclick = async () => {
         try {
           await navigator.share({ title, text, url: url.href });
@@ -675,40 +637,28 @@
         fadeIn = motion.defaults?.fadeIn || 350;
       const listen = (node, type, fn, options = {}) =>
         node.addEventListener(type, fn, { signal, ...options });
-      const icons = actionIcons();
-      page.prepend(icons);
-      const drawerActions = actionRow();
-      reading.querySelector('[data-smile-case-description]').before(drawerActions);
-      const rows = new Map();
-      const actionTemplate = actionRow();
-      for (const item of payload.cases) {
-        if (!item.code) continue;
-        const row = actionTemplate.cloneNode(true);
-        item.node.append(row);
-        rows.set(item, row);
-      }
-      const collection = document.createElement('div');
-      collection.className = 'smile-saved';
-      collection.innerHTML =
-        '<div><h3 tabindex="-1"></h3><p></p></div><div class="smile-saved_actions"></div>';
-      const viewSaved = control('saved', 'Saved smiles', 'heart');
-      const viewAll = control('all', 'All smiles');
-      const shareList = control('collection', 'Share', 'share');
-      shareList.setAttribute('aria-label', 'Share collection');
-      const suffix = document.createElement('span');
-      suffix.textContent = 'collection';
-      shareList.append(suffix);
-      const clearList = control('clear', 'Clear saved');
-      const cancelClear = control('cancel-clear', 'Cancel');
+      // Webflow owns every control and its reserved space, including the CMS row.
+      // Keep one inert dialog master out of the focus order and clone it on demand.
+      const templates = drawerRoot.querySelector('.smile-page_templates');
+      const sheet = templates.querySelector('dialog.smile-share');
+      const notice = templates.querySelector('.smile-tools_notice');
+      const drawerActions = reading.querySelector('.smile-tools_row');
+      const collection = stage.querySelector('.smile-saved');
+      const viewSaved = getAction(collection, 'saved');
+      const viewAll = getAction(collection, 'all');
+      const shareList = getAction(collection, 'collection');
+      const clearList = getAction(collection, 'clear');
+      const cancelClear = getAction(collection, 'cancel-clear');
+      const rows = new Map(
+        payload.cases.map((item) => [item, item.node.querySelector('.smile-tools_row')]),
+      );
+      const openShare = (host, item, codes) =>
+        shareSmiles(host, sheet.cloneNode(true), item, codes);
       let confirming = false;
-      collection.lastElementChild.append(viewSaved, shareList, cancelClear, clearList, viewAll);
-      stage.prepend(collection);
+      sheet.remove();
       cleanup.push(() => {
         for (const node of [page, drawerPanel]) node.querySelector('dialog.smile-share')?.remove();
-        icons.remove();
-        drawerActions.remove();
-        for (const row of rows.values()) row.remove();
-        collection.remove();
+        templates.append(notice, sheet);
       });
       const imageParts =
         '.smile-grid_image,.smile-grid_before-image,.smile-grid_divider,.smile-comparison_before,.smile-comparison_after,.smile-comparison_handle';
@@ -811,22 +761,13 @@
       };
       for (const [index, form] of forms.entries()) {
         const prefix = index ? 'embedded-' : '';
-        const bar = document.createElement('div');
-        bar.className = 'smile-tools_views';
-        bar.setAttribute('role', 'group');
-        bar.setAttribute('aria-label', 'Show smiles');
-        bar.append(control('all', 'All smiles'), control('saved', 'Saved smiles', 'heart'));
-        const sharedTab = control('shared', 'Shared');
-        sharedTab.hidden = !shared.size;
-        bar.append(sharedTab);
+        const bar = form.querySelector('.smile-tools_views');
         scopes.set(form, bar);
         setGroup(form, scope);
-        form.querySelector('[data-smile-filter-group]').before(bar);
         listen(bar, 'click', (event) => {
           const group = event.target.closest('button')?.dataset.smileAction;
           if (group && bar.dataset.scope !== group) switchGroup(form, group);
         });
-        cleanup.push(() => bar.remove());
         form.querySelector('[data-smile-filter-group="gender"]').hidden = true;
         form
           .querySelector('[data-smile-options="order"]')
@@ -901,9 +842,11 @@
       );
       const showSavedCount = (form) => {
         const bar = scopes.get(form);
-        bar.lastElementChild.hidden = !shared.size;
-        bar.querySelector('[data-smile-action="saved"]').lastChild.textContent =
-          (shared.size ? 'Saved' : 'Saved smiles') + ' (' + favourites.codes.size + ')';
+        getAction(bar, 'shared').hidden = !shared.size;
+        setLabel(
+          getAction(bar, 'saved'),
+          (shared.size ? 'Saved' : 'Saved smiles') + ' (' + favourites.codes.size + ')',
+        );
       };
       const updateCount = (form) => {
         const selection = draft(form),
@@ -1039,9 +982,6 @@
           drawerComparison = comparison(drawerPhoto, drawerImage, listen);
         }
       };
-      const treatmentHeight =
-        Math.max(...payload.cases.map((item) => item.treatments.length)) * 1.3 + 2.25;
-      reading.style.setProperty('--smile-treatment-space', treatmentHeight + 'rem');
       // Card geometry belongs to the native Designer styles at every breakpoint.
       let reservedWidth = 0;
       const reserveCase = () => {
@@ -1106,12 +1046,12 @@
       const paintButtons = (row, item) => {
         row.hidden = !item?.code;
         if (row.hidden) return;
-        const button = row.firstElementChild;
+        const button = getAction(row, 'save');
         const liked = favourites.codes.has(item.code);
         button.setAttribute('aria-pressed', String(liked));
         button.setAttribute('aria-label', 'Save smile ' + item.code + ' — ' + item.title);
-        button.lastChild.textContent = liked ? 'Saved' : 'Save';
-        row.lastElementChild.setAttribute(
+        setLabel(button, liked ? 'Saved' : 'Save');
+        getAction(row, 'share').setAttribute(
           'aria-label',
           'Share smile ' + item.code + ' — ' + item.title,
         );
@@ -1144,19 +1084,20 @@
               : 'Saved in this browser. Share to open on another device.';
         }
         viewSaved.hidden = !all;
-        viewSaved.lastChild.textContent = 'Saved smiles (' + favourites.codes.size + ')';
+        setLabel(viewSaved, 'Saved smiles (' + favourites.codes.size + ')');
         shareList.hidden = !personal || !count || confirming;
         clearList.hidden = all || !count;
-        clearList.textContent = confirming
-          ? 'Yes, clear all'
-          : personal
-            ? 'Clear saved'
-            : 'Clear shared';
+        setLabel(
+          clearList,
+          confirming ? 'Yes, clear all' : personal ? 'Clear saved' : 'Clear shared',
+        );
         cancelClear.hidden = !confirming;
         viewAll.hidden = all || confirming;
         viewAll.dataset.resetSelection = String(Boolean(!all && count && !cases.length));
-        viewAll.textContent =
-          viewAll.dataset.resetSelection === 'true' ? 'Clear filters' : 'All smiles';
+        setLabel(
+          viewAll,
+          viewAll.dataset.resetSelection === 'true' ? 'Clear filters' : 'All smiles',
+        );
       };
       cleanup.push(() => outgoingCaseNodes.forEach((node) => node.remove()));
       // Keep the same cream gutter between images as at the sides of the drawer.
@@ -1552,7 +1493,7 @@
         await refreshSaved();
         if (!signal.aborted) viewAll.focus({ preventScroll: true });
       });
-      listen(shareList, 'click', () => shareSmiles(page, null, [...favourites.codes]));
+      listen(shareList, 'click', () => openShare(page, null, [...favourites.codes]));
       const refreshSaved = async (changed) => {
         if (changed) paintButtons(rows.get(changed), changed);
         else for (const [item, row] of rows) paintButtons(row, item);
@@ -1581,10 +1522,8 @@
         if (leaving && !cases.length && !signal.aborted) ensureResultsVisible();
         if (!signal.aborted) updateDock();
       };
-      const notice = document.createElement('div');
-      notice.className = 'smile-tools_notice';
-      notice.setAttribute('role', 'status');
-      notice.hidden = true;
+      const noticeMessage = notice.querySelector('span');
+      const noticeButton = getAction(notice, 'show-saved');
       let noticeTimer,
         noticeRevision = 0;
       const dismiss = async (fade = false) => {
@@ -1601,10 +1540,7 @@
           );
         if (revision === noticeRevision) notice.hidden = true;
       };
-      cleanup.push(() => {
-        dismiss();
-        notice.remove();
-      });
+      cleanup.push(() => dismiss());
       const act = (event) => {
         const button = event.target.closest('.smile-tools_row button');
         if (!button || selecting) return;
@@ -1616,7 +1552,7 @@
         dismiss();
         const host = inDrawer ? drawerPanel : page;
         if (button.dataset.smileAction === 'share') {
-          shareSmiles(host, item);
+          openShare(host, item);
           return;
         }
         favourites.toggle(item.code);
@@ -1629,12 +1565,12 @@
             fadeIn,
           );
         if (scope === 'saved') return;
-        notice.textContent = added
+        noticeMessage.textContent = added
           ? favourites.temporary
             ? 'Saved for this visit only'
             : 'Saved in this browser'
           : 'Removed from saved smiles';
-        if (added) notice.append(control('show-saved', 'View saved'));
+        noticeButton.hidden = !added;
         host.append(notice);
         notice.hidden = false;
         animate(
@@ -1725,9 +1661,13 @@
       });
       syncForms();
       updateDock();
+      const controls = [collection, drawerActions, ...scopes.values(), ...rows.values()];
+      for (const node of controls) node.removeAttribute('inert');
+      cleanup.push(() => {
+        for (const node of controls) node.setAttribute('inert', '');
+      });
       page.dataset.smilePageReady = 'true';
       page.removeAttribute('aria-busy');
-      await revealContents();
       const unsubscribe = window.TDBConsent.subscribe(() => {
         if (!window.TDBConsent.allows()) instance?.destroy();
       });
@@ -1747,7 +1687,9 @@
           );
         } else scrollToResults();
       };
+      // Open a shared case immediately, without waiting for the grid fade behind it.
       if (hasLink && !signal.aborted) showLink();
+      await revealContents();
       listen(window, 'hashchange', async () => {
         if (!/^#smiles?=/.test(location.hash)) return;
         dismiss();

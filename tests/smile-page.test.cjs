@@ -11,6 +11,42 @@ const feed = fs
     JSON.stringify(fs.readFileSync('src/smile-gallery/template.html', 'utf8')),
   );
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+// Mirror the native Designer controls without copying the artwork or styling.
+function mountNativeControls(d) {
+  const button = (name, label, icon = '') =>
+    `<button type="button" data-smile-action="${name}">${icon}<span>${label}</span></button>`;
+  const row = `<div class="smile-tools_row" inert>
+    ${button('save', 'Save', '<svg></svg>')}${button('share', 'Share', '<svg></svg>')}
+  </div>`;
+  for (const card of d.querySelectorAll('[data-tdb-sg-case]')) card.insertAdjacentHTML('beforeend', row);
+  d.querySelector('[data-smile-case-description]').insertAdjacentHTML('beforebegin', row);
+  for (const group of d.querySelectorAll('[data-smile-filter-group="treatment"]')) {
+    group.insertAdjacentHTML('beforebegin', `<div class="smile-tools_views" inert>
+      ${button('all','All smiles')}${button('saved','Saved smiles')}${button('shared','Shared')}
+    </div>`);
+  }
+  d.querySelector('[data-smile-page-stage]').insertAdjacentHTML('afterbegin', `
+    <div class="smile-saved" inert><div><h3 tabindex="-1">All smiles</h3><p></p></div>
+      <div class="smile-saved_actions">
+        ${button('saved','Saved smiles')}${button('collection','Share collection')}
+        ${button('cancel-clear','Cancel')}${button('clear','Clear saved')}${button('all','All smiles')}
+      </div>
+    </div>`);
+  d.querySelector('.smile-page_templates').insertAdjacentHTML('beforeend', `
+    <div class="smile-tools_notice" hidden><span></span>${button('show-saved','View saved')}</div>
+    <dialog class="smile-share">
+      <div class="smile-share_top"><span></span>
+        <button type="button" class="tdb-drawer_close"><span class="tdb-drawer_close-icon"></span></button>
+      </div>
+      <div class="smile-share_preview"><img><div><h3></h3><p></p><p></p></div></div>
+      <div class="smile-share_choices"><a><svg></svg>WhatsApp</a>
+        ${button('copy','Copy link')}${button('more','More options')}
+      </div>
+      <a class="smile-share_email" aria-describedby="smile-share-note">Share with The Dental Barns</a>
+      <p id="smile-share-note">Tell us what you’re interested in so we can tailor your appointment to you.</p>
+      <div role="status" hidden><span>Select and copy this link</span><input readonly></div>
+    </dialog>`);
+}
 function setup({
   display = '',
   allowed = true,
@@ -48,6 +84,7 @@ function setup({
     d = w.document,
     subscriptions = new Set();
   d.querySelector('[data-smile-page-stage]').innerHTML = cms;
+  mountNativeControls(d);
   d.querySelector('[data-tdb-smile-page]').setAttribute('aria-busy', 'true');
   if (nativePreview) {
     for (const card of d.querySelectorAll('[data-tdb-sg-case]')) {
@@ -267,7 +304,10 @@ test('private hearts sync between grid, drawer and both filters, survive reset a
     x.action('save','[data-smile-case-drawer]').click();
     assert.equal(x.action('save','[data-smile-slug$="003"]').getAttribute('aria-pressed'),'true');
     x.w.TDBSmilePage.destroy();
-    assert.equal(x.d.querySelectorAll('.smile-tools_row,.smile-tools_views,.smile-tools_notice').length,0);
+    assert.equal(x.d.querySelectorAll('.smile-tools_row[inert]').length, 4);
+    assert.equal(x.d.querySelectorAll('.smile-tools_views[inert]').length, 2);
+    assert.ok(x.d.querySelector('.smile-page_templates .smile-tools_notice[hidden]'));
+    assert.ok(x.d.querySelector('.smile-page_templates dialog:not([open])'));
     await x.w.TDBSmilePage.mount();
     x.action('saved','[data-smile-embedded-filter]').click(); await tick();
     assert.equal(x.results(),'BC');
@@ -297,7 +337,7 @@ test('the exact smile beats stale filters, and sharing keeps the case details wh
     assert.equal(x.d.querySelector('[data-smile-case-title]').textContent,'A');
     x.action('share','[data-smile-case-drawer]').click();
     const message = new URL(x.d.querySelector('dialog a').href).searchParams.get('text');
-    assert.equal(message, '🕒 2 hours | 🏷️ From £3,000\n\n*Treatment*\n💎 Aligners\n\n*Cosmetic Lead*\n💫 Dr A\n\nExplore this smile and find inspiration for yours at The Dental Barns.\nhttps://dentalbarns.webflow.io/tdb-content/share/001');
+    assert.equal(message, '🕒 2 hours | 🏷️ From £3,000\n\n*Treatment*\n💎 Aligners\n\nExplore this smile and find inspiration for yours at The Dental Barns.\n\nhttps://dentalbarns.webflow.io/tdb-content/share/001\n\n*Cosmetic Lead*\n💫 Dr A');
     assert.equal(x.d.querySelector('dialog .smile-share_preview img').src,'https://cdn.prod.website-files.com/smile-A.webp');
     assert.ok(x.d.querySelector('dialog .tdb-drawer_close .tdb-drawer_close-icon'));
     assert.ok(x.d.querySelector('dialog a[href^="https://wa.me/"] svg'));
@@ -330,16 +370,18 @@ test('WhatsApp lists treatments on their own lines while the share dialog keeps 
       '💎 Enlighten® Whitening',
       '💎 Composite bonding',
       '',
-      '*Cosmetic Lead*',
-      '💫 Dr Keely Thorne (@drkeelythorne)',
-      '',
       'Explore this smile and find inspiration for yours at The Dental Barns.',
+      '',
       'https://dentalbarns.webflow.io/tdb-content/share/001',
+      '',
+      '*Cosmetic Lead*',
+      '💫 Dr Keely Thorne',
+      'https://www.instagram.com/drkeelythorne/',
     ].join('\n'));
     assert.equal(x.d.querySelector('.smile-share_preview p').textContent,'Enlighten® Teeth Whitening · Composite Bonding');
     x.d.querySelector('dialog .tdb-drawer_close').click();
     x.action('share','[data-smile-slug$="002"]').click();
-    assert.equal(getMessage(),'*Treatment*\n💎 Invisalign®\n\nExplore this smile and find inspiration for yours at The Dental Barns.\nhttps://dentalbarns.webflow.io/tdb-content/share/002');
+    assert.equal(getMessage(),'*Treatment*\n💎 Invisalign®\n\nExplore this smile and find inspiration for yours at The Dental Barns.\n\nhttps://dentalbarns.webflow.io/tdb-content/share/002');
   } finally { x.close(); }
 });
 
@@ -459,7 +501,7 @@ test('copy confirms in place and clearing a personal list needs confirmation', a
     x.action('copy').click(); await tick();
     assert.equal(copied,'https://dentalbarns.webflow.io/tdb-content/smiles/002.001');
     assert.equal(x.action('copy').textContent,'Copied');
-    assert.equal(x.d.querySelector('dialog [role=status]').textContent,'');
+    assert.ok(x.d.querySelector('dialog [role=status]').hidden);
     x.d.querySelector('dialog .tdb-drawer_close').click();
     assert.equal(x.d.querySelector('dialog.smile-share'),null);
     x.action('clear','.smile-saved').click();
@@ -494,7 +536,7 @@ test('invalid or ambiguous codes never open a different smile', async () => {
     await x.w.TDBSmilePage.mount();
     assert.equal(x.opened,0);
     assert.equal(x.results(),'');
-    assert.equal(x.action('share','[data-smile-slug$="001"]'),null);
+    assert.ok(x.action('share','[data-smile-slug$="001"]').closest('.smile-tools_row').hidden);
     x.action('all','.smile-saved').click(); await tick();
     assert.equal(x.results(),'BCA');
   } finally { x.close(); }
