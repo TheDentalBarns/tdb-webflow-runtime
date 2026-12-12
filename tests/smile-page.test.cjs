@@ -297,7 +297,7 @@ test('the exact smile beats stale filters, and sharing keeps the case details wh
     assert.equal(x.d.querySelector('[data-smile-case-title]').textContent,'A');
     x.action('share','[data-smile-case-drawer]').click();
     const message = new URL(x.d.querySelector('dialog a').href).searchParams.get('text');
-    assert.equal(message, 'https://dentalbarns.webflow.io/tdb-content/share/001\n\n*Treatment*\n💎 Aligners\n🌿 Dr A\n\n💷 From £3,000\n🕒 2 hours');
+    assert.equal(message, '🕒 2 hours | 🏷️ From £3,000\n\n*Treatment*\n💎 Aligners\n\n*Cosmetic Lead*\n💫 Dr A\n\nExplore this smile and find inspiration for yours at The Dental Barns.\nhttps://dentalbarns.webflow.io/tdb-content/share/001');
     assert.equal(x.d.querySelector('dialog .smile-share_preview img').src,'https://cdn.prod.website-files.com/smile-A.webp');
     assert.ok(x.d.querySelector('dialog .tdb-drawer_close .tdb-drawer_close-icon'));
     assert.ok(x.d.querySelector('dialog a[href^="https://wa.me/"] svg'));
@@ -324,20 +324,70 @@ test('WhatsApp lists treatments on their own lines while the share dialog keeps 
     x.action('share','[data-smile-slug$="001"]').click();
     const getMessage = () => new URL(x.d.querySelector('dialog a').href).searchParams.get('text');
     assert.equal(getMessage(),[
-      'https://dentalbarns.webflow.io/tdb-content/share/001',
+      '🕒 2 hours | 🏷️ From £1,580',
       '',
       '*Treatment*',
-      '💎 Enlighten®',
+      '💎 Enlighten® Whitening',
       '💎 Composite bonding',
-      '🌿 Dr Keely Thorne',
       '',
-      '💷 From £1,580',
-      '🕒 2 hours',
+      '*Cosmetic Lead*',
+      '💫 Dr Keely Thorne (@drkeelythorne)',
+      '',
+      'Explore this smile and find inspiration for yours at The Dental Barns.',
+      'https://dentalbarns.webflow.io/tdb-content/share/001',
     ].join('\n'));
     assert.equal(x.d.querySelector('.smile-share_preview p').textContent,'Enlighten® Teeth Whitening · Composite Bonding');
     x.d.querySelector('dialog .tdb-drawer_close').click();
     x.action('share','[data-smile-slug$="002"]').click();
-    assert.equal(getMessage(),'https://dentalbarns.webflow.io/tdb-content/share/002\n\n*Treatment*\n💎 Invisalign®');
+    assert.equal(getMessage(),'*Treatment*\n💎 Invisalign®\n\nExplore this smile and find inspiration for yours at The Dental Barns.\nhttps://dentalbarns.webflow.io/tdb-content/share/002');
+  } finally { x.close(); }
+});
+
+test('WhatsApp only reports a veneer quantity when stated in the gallery case', async () => {
+  const scenarios = [
+    ['13 upper and 14 lower e.max® porcelain veneers. Completed in eight weeks.', ' (x27)'],
+    ['Ten upper and ten lower teeth were then restored with individually crafted e.max® porcelain veneers.', ' (x20)'],
+    ['Six porcelain veneers and four e.max® crowns restored the ten teeth.', ' (x6)'],
+    ['Ten existing porcelain veneers were then replaced with individually crafted porcelain veneers.', ' (x10)'],
+    ['Porcelain veneers and 4 crowns over 8 weeks.', ''],
+    ['Six to eight porcelain veneers.', ''],
+    ['Four porcelain veneers followed by two porcelain veneers.', ''],
+    ['The treatment included replacement of one existing porcelain veneer.', 'single'],
+  ];
+  const x = galleryWithSaves({cases:scenarios.map((_,i)=>['Case '+i, 'From £28,855', ['e.max® Porcelain Veneers'], 'Dr Keely Thorne', '8 weeks',''])});
+  try {
+    x.d.querySelectorAll('[data-tdb-sg-description]').forEach((el,i) => {el.textContent=scenarios[i][0]});
+    await x.w.TDBSmilePage.mount();
+    for(const [i,[,count]] of scenarios.entries()){
+      x.action('share','[data-smile-slug$="00'+(i+1)+'"]').click();
+      const lines = new URL(x.d.querySelector('dialog a').href).searchParams.get('text').split('\n');
+      assert.equal(lines[0],'🕒 8 weeks | 🏷️ From £28,855');
+      assert.equal(lines[3],count === 'single' ? '💎 e.max® Porcelain Veneer' : '💎 e.max® Porcelain Veneers'+count);
+      x.d.querySelector('dialog .tdb-drawer_close').click();
+    }
+  } finally { x.close(); }
+});
+
+test('closing the share dialog reverses its own motion once and waits for the backdrop', async () => {
+  const x = galleryWithSaves();
+  try {
+    await x.w.TDBSmilePage.mount();
+    x.action('share','[data-tdb-sg-case]').click();
+    const dialog = x.d.querySelector('dialog.smile-share');
+    const done = [];
+    const tracks = ['tdb-disclosure-fade','tdb-disclosure-lift','tdb-disclosure-fade'].map(animationName=>({
+      animationName, currentTime:100, plays:0, play(){this.plays++;}, finished:new Promise(resolve=>done.push(resolve)),
+    }));
+    dialog.getAnimations = ({subtree}) => {assert.equal(subtree,true);return tracks;};
+    const cancel = new x.w.Event('cancel',{cancelable:true});
+    dialog.oncancel(cancel);
+    assert.ok(cancel.defaultPrevented);
+    dialog.querySelector('button').click();
+    assert.ok(tracks.every(track=>track.plays===1 && track.playbackRate<0));
+    done[0]();done[1]();await tick();
+    assert.ok(dialog.open);
+    done[2]();await tick();
+    assert.ok(!dialog.isConnected);
   } finally { x.close(); }
 });
 

@@ -146,30 +146,58 @@
     return row;
   }
 
-  function whatsAppSmile(item, direct) {
-    const duration = item.duration.toLowerCase();
-    const treatments = item.treatments.map((name) => {
-      if (name === 'Enlighten® Teeth Whitening') return 'Enlighten®';
-      if (name === 'Composite Bonding') return 'Composite bonding';
+  function veneerLabel(name, description) {
+    // The gallery has no count field. Only use explicit porcelain veneer
+    // quantities in the published copy, never fees, tooth numbers or durations.
+    const words =
+      'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen'.split(
+        ' ',
+      );
+    const number = (value) => (/^[1-9]\d?$/.test(value) ? Number(value) : words.indexOf(value) + 1);
+    const copy = description
+      .toLowerCase()
+      .replace(/\breplacement of (\w+) existing porcelain (veneers?)\b/g, '$1 porcelain $2')
+      .replace(/\bexisting (porcelain veneers?) (?:were|was) (?:then )?replaced\b/g, '$1');
+    const pattern =
+      /\b(\w+)(?: upper and (\w+) lower)?(?: upper)?(?: teeth were (?:then )?restored with)? (?:individually crafted )?(?:e\.max® )?porcelain veneers?\b/g;
+    const matches = [...copy.matchAll(pattern)].filter((match) => number(match[1]));
+    if (matches.length !== 1) return name;
+    const [match] = matches;
+    const [, first, second] = match;
+    if (/(?:[-–—]|\bto|\bor)\s*$/.test(copy.slice(0, match.index)) || (second && !number(second)))
       return name;
-    });
-    // The staging card already shows the invitation and case title above the
-    // message. Keep them in the caption on hosts without that preview route.
-    const opening =
-      location.hostname === 'dentalbarns.webflow.io'
-        ? new URL('/tdb-content/share/' + item.code, location.origin).href
-        : ['Check out this Smile at The Dental Barns', item.title, direct.href].join('\n');
-    const care = [
-      treatments.length && '*Treatment*',
-      ...treatments.map((name) => '💎 ' + name),
-      item.clinician && '🌿 ' + item.clinician,
+    const count = number(first) + (second ? number(second) : 0);
+    if (count === 1) return 'e.max® Porcelain Veneer';
+    return count <= 32 ? name + ' (x' + count + ')' : name;
+  }
+
+  function whatsAppSmile(item, direct) {
+    const timing = [
+      item.duration && '🕒 ' + item.duration.toLowerCase(),
+      item.price && '🏷️ ' + item.price,
     ]
       .filter(Boolean)
-      .join('\n');
-    const costAndTime = [item.price && '💷 ' + item.price, duration && '🕒 ' + duration]
+      .join(' | ');
+    const treatments = item.treatments.map((name) => {
+      if (name === 'Enlighten® Teeth Whitening') return 'Enlighten® Whitening';
+      if (name === 'Composite Bonding') return 'Composite bonding';
+      if (name === 'e.max® Porcelain Veneers') return veneerLabel(name, item.description);
+      return name;
+    });
+    const lead =
+      item.clinician === 'Dr Keely Thorne' ? 'Dr Keely Thorne (@drkeelythorne)' : item.clinician;
+    const link =
+      location.hostname === 'dentalbarns.webflow.io'
+        ? new URL('/tdb-content/share/' + item.code, location.origin).href
+        : direct.href;
+    return [
+      timing,
+      treatments.length && ['*Treatment*', ...treatments.map((name) => '💎 ' + name)].join('\n'),
+      lead && '*Cosmetic Lead*\n💫 ' + lead,
+      'Explore this smile and find inspiration for yours at The Dental Barns.\n' + link,
+    ]
       .filter(Boolean)
-      .join('\n');
-    return [opening, care, costAndTime].filter(Boolean).join('\n\n');
+      .join('\n\n');
   }
 
   function shareSmiles(host, item, codes) {
@@ -263,21 +291,46 @@
         manualCopy();
       }
     };
+    let closing = false;
+    const closeShare = async () => {
+      if (closing || !sheet.open) return;
+      closing = true;
+      // Reverse the panel and backdrop from their current frame, including a
+      // quick dismissal during entry. With no active effects, close immediately.
+      const tracks = (sheet.getAnimations?.({ subtree: true }) || []).filter(
+        (track) =>
+          (track.animationName === 'tdb-disclosure-fade' ||
+            track.animationName === 'tdb-disclosure-lift') &&
+          track.currentTime > 0,
+      );
+      if (tracks.length) {
+        for (const track of tracks) {
+          track.playbackRate = -1.6;
+          track.play();
+        }
+        await Promise.allSettled(tracks.map((track) => track.finished));
+      }
+      if (sheet.open) sheet.close();
+    };
     if (navigator.share) {
       const more = control('more', 'More options');
       choices.append(more);
       more.onclick = async () => {
         try {
           await navigator.share({ title, text, url: url.href });
-          sheet.close();
+          closeShare();
         } catch (error) {
           if (error.name !== 'AbortError') manualCopy();
         }
       };
     }
-    sheet.querySelector('button').onclick = () => sheet.close();
+    sheet.querySelector('.tdb-drawer_close').onclick = closeShare;
     sheet.onclick = (event) => {
-      if (event.target === sheet) sheet.close();
+      if (event.target === sheet) closeShare();
+    };
+    sheet.oncancel = (event) => {
+      event.preventDefault();
+      closeShare();
     };
     sheet.onkeydown = (event) => event.stopPropagation();
     sheet.onclose = () => {

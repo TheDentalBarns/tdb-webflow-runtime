@@ -140,9 +140,9 @@ html[data-smile-display="before-after"] .smile-grid_label-before{top:calc(50% - 
 .smile-share:not([open]){display:none}
 .smile-share::backdrop{background:rgb(18 16 12 / 55%)}
 /* Use the shared disclosure entrance, rising from below like the partner cards. */
-@media (max-width:767px) and (prefers-reduced-motion:no-preference),(max-width:991px) and (pointer:coarse) and (prefers-reduced-motion:no-preference){
- .smile-share[open]{--tdb-reveal-distance:-20px;animation:tdb-disclosure-fade calc(300ms * var(--tdb-fade-pace,1)) linear backwards,tdb-disclosure-lift calc(400ms * var(--tdb-accordion-pace,1)) var(--tdb-reveal-ease,cubic-bezier(.165,.84,.44,1)) backwards}
- .smile-share[open]::backdrop{animation:tdb-disclosure-fade calc(300ms * var(--tdb-fade-pace,1)) linear backwards}
+@media (max-width:767px),(max-width:991px) and (pointer:coarse){
+ html[data-tdb-motion=full] .smile-share[open]{--tdb-reveal-distance:-20px;animation:tdb-disclosure-fade calc(300ms * var(--tdb-fade-pace,1)) linear both,tdb-disclosure-lift calc(400ms * var(--tdb-accordion-pace,1)) var(--tdb-reveal-ease,cubic-bezier(.165,.84,.44,1)) both}
+ html[data-tdb-motion=full] .smile-share[open]::backdrop{animation:tdb-disclosure-fade calc(300ms * var(--tdb-fade-pace,1)) linear both}
 }
 .smile-share_body{padding:0 2rem 1rem}
 .smile-share_top{margin:0 -2rem 1.75rem;padding:1rem 2rem;background:#222;color:#d6cab4;letter-spacing:.075em;text-transform:uppercase;font-size:.91rem}
