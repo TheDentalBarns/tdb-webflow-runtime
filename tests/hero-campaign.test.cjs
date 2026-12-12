@@ -689,6 +689,26 @@ for(const file of ['src/components/hero-campaign.js','dist/tdb-hero-campaign.js'
     owner.destroy();e.dom.window.close();
   });
 }
+for(const file of ['src/components/hero-campaign.js','dist/tdb-hero-campaign.js']) {
+  test(`${file}: a rounded forward frame cannot attach the navbar a pixel early`,()=>{
+    const e=setup(file,{width:390,height:745,coarse:true});
+    Object.defineProperty(e.w.navigator,'userAgent',{value:'iPhone'});
+    let now=0;
+    Object.defineProperty(e.w.performance,'now',{value:()=>now});
+    compositor(e);
+    const calls=[];
+    e.w.TDBNavScroll={sync(){calls.push(e.w.scrollY)}};
+    // Safari can report 744 even when scrolling towards a fractional position.
+    e.w.scrollTo=({top})=>{e.w.scrollY=Math.floor(top)};
+    const owner=e.w.TDBCampaignHero.mount(e.root);
+    try{
+      e.flush();e.links[1].click();
+      for(now=0;now<=500;now+=5)e.flush(now);
+      assert.equal(e.w.scrollY,745);
+      assert.ok(calls.every(y=>y===745),'forward motion cannot use the return hook');
+    }finally{owner.destroy();e.w.close();}
+  });
+}
 
 for(const file of ['src/components/hero-campaign.js','dist/tdb-hero-campaign.js']) {
   test(`${file}: the first iPad and iPhone return frame releases the navbar before paint`,()=>{

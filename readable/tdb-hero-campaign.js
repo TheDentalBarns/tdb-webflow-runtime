@@ -1,4 +1,4 @@
-/* Seasonal hero v1.2.5. Native content and bounded chapter gestures. */
+/* Seasonal hero v1.2.6. Native content and bounded chapter gestures. */
 (() => {
   'use strict';
   if (window.TDBCampaignHero) return;
@@ -147,7 +147,10 @@
             // On Apple devices the preview moves the document itself. Detach
             // the bar on the first movement away from the second chapter,
             // before a queued scroll event can leave it moving for one frame.
-            if (frame.scroll >= box.end - 1 && scroll < box.end) window.TDBNavScroll?.sync?.();
+            // Never attach during the rounded final pixels of a forward slide.
+            const returning = slide ? slide.destination === 'start' : touchGesture?.origin === 1;
+            if (returning && frame.scroll >= box.end - 1 && scroll < frame.scroll)
+              window.TDBNavScroll?.sync?.();
           }
         } else if (previewScroll !== null)
           style(panel, 'transform', `translate3d(0,${frame.scroll - previewScroll}px,0)`);
@@ -1001,5 +1004,5 @@
     return api;
   }
 
-  window.TDBCampaignHero = Object.freeze({ version: '1.2.5', mount: campaignHero });
+  window.TDBCampaignHero = Object.freeze({ version: '1.2.6', mount: campaignHero });
 })();
