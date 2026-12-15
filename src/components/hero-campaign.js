@@ -1,4 +1,4 @@
-/* Seasonal hero v1.2.6. Native content and bounded chapter gestures. */
+/* Seasonal hero v1.2.7. Native content and bounded chapter gestures. */
 (() => {
   'use strict';
   if (window.TDBCampaignHero) return;
@@ -31,6 +31,13 @@
     const nativeTouchScroll =
       /iPad|iPhone|iPod/.test(navigator.userAgent) ||
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    // iOS 16 can feed a previous scroll position back into clientY during
+    // a drag. Smooth the preview without changing the document structure.
+    // Keep the actual finger distance for direction and release decisions.
+    const filterPreview = /\biPhone OS 16[_.]/.test(navigator.userAgent);
+    // iOS 15 defers the paint while the toolbar is changing size. Use the
+    // existing rail hint and begin the same slide on release on those phones.
+    const deferPreview = /\biPhone OS 15[_.]/.test(navigator.userAgent);
     const openingControls = opening.querySelector('[data-vimeo-controls-layer]');
     const campaignControls = panel.querySelector('[data-vimeo-controls-layer]');
     const campaignVideo = panel.querySelector('[data-vimeo-hero-shell]');
@@ -733,9 +740,14 @@
         consume();
         if (!touch.axis) return;
         // Follow the finger in the same coordinate space as the release.
-        if (carouselAvailable() || (nativeTouchScroll && !window.lenis?.scrollTo)) {
+        if (
+          carouselAvailable() ||
+          (nativeTouchScroll && !deferPreview && !window.lenis?.scrollTo)
+        ) {
           const box = measure();
-          previewScroll = Math.max(box.start, Math.min(box.end, touch.scroll + dy));
+          const next = Math.max(box.start, Math.min(box.end, touch.scroll + dy));
+          const from = previewScroll ?? touch.scroll;
+          previewScroll = filterPreview ? from + (next - from) * 0.33 : next;
           schedule();
         } else if (touch.origin === 0) touchHint(clamp(dy / touch.threshold) * 0.12);
         return;
@@ -1004,5 +1016,5 @@
     return api;
   }
 
-  window.TDBCampaignHero = Object.freeze({ version: '1.2.6', mount: campaignHero });
+  window.TDBCampaignHero = Object.freeze({ version: '1.2.7', mount: campaignHero });
 })();

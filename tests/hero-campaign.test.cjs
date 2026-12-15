@@ -535,6 +535,46 @@ for(const file of ['src/components/hero-campaign.js','dist/tdb-hero-campaign.js'
     assert.equal(e.campaignCopy.getAttribute('style'),'color:white');
     e.dom.window.close();
   });
+  test(`${file}: older iPhones filter noisy drag samples but use the finger distance for release`,()=>{
+    for (const os of ['15_4','16_3','16_7']) {
+      const e=setup(file,{width:390,coarse:true});
+      Object.defineProperty(e.w.navigator,'userAgent',{value:'Mozilla/5.0 (iPhone; CPU iPhone OS '+os+' like Mac OS X) AppleWebKit/605.1.15'});
+      let now=0;
+      Object.defineProperty(e.w.performance,'now',{value:()=>now});
+      const c=compositor(e),owner=e.w.TDBCampaignHero.mount(e.root);
+      try {
+        e.flush();
+        mobileTouch(e,'touchstart',600);
+        // Small reversals in the reported finger position during steady upward travel.
+        let last=0;
+        for (const y of [580,559,529,482,500,404,309,348,252,160]) {
+          now+=42;mobileTouch(e,'touchmove',y);e.flush(now);
+          assert.ok(e.w.scrollY>=last,'the panel should continue towards the awards');
+          assert.equal(e.panel.style.transform,'');
+          if(os==='15_4')assert.equal(e.w.scrollY,0,'let the iOS 15 toolbar finish before moving');
+          else assert.ok(e.w.scrollY>0,'on iOS 16, track the finger during a drag');
+          last=e.w.scrollY;
+        }
+        assert.ok(last<400,'the filtered preview is still short of halfway');
+        mobileTouch(e,'touchend');e.flush(now);
+        now+=510;e.flush(now);e.flush(now);
+        assert.equal(e.w.scrollY,800,'a deliberate drag beyond halfway must advance');
+        mobileTouch(e,'touchstart',130);
+        for(const y of [145,175,203,229,260,284,328,399,502,564]){
+          now+=48;mobileTouch(e,'touchmove',y);e.flush(now);
+        }
+        mobileTouch(e,'touchend');e.flush(now);
+        now+=510;e.flush(now);e.flush(now);
+        assert.equal(e.w.scrollY,0,'a return must land at the opening');
+        mobileTouch(e,'touchstart',600);
+        now+=400;mobileTouch(e,'touchmove',485);e.flush(now);
+        now+=200;mobileTouch(e,'touchend');e.flush(now);
+        now+=510;e.flush(now);e.flush(now);
+        assert.equal(e.w.scrollY,0,'a short slow drag must cancel');
+        assert.equal(c.animations.length,0);
+      }finally{owner.destroy();e.w.close();}
+    }
+  });
   test(`${file}: iPhone keeps the awards copy in document space from finger tracking through landing`,()=>{
     const e=setup(file,{width:390,coarse:true});
     Object.defineProperty(e.w.navigator,'userAgent',{value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15'});
