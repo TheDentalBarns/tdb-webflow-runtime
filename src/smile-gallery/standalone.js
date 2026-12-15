@@ -143,6 +143,11 @@
     return count <= 32 ? name + ' (x' + count + ')' : name;
   }
 
+  // These two origins serve the server-rendered gallery preview routes.
+  const hasSmilePreviews =
+    location.origin === 'https://www.thedentalbarns.co.uk' ||
+    location.origin === 'https://dentalbarns.webflow.io';
+
   function whatsAppSmile(item, direct) {
     const timing = [
       item.duration && '🕒 ' + item.duration.toLowerCase(),
@@ -162,10 +167,9 @@
         : '';
     // The gallery must be the first URL for a smile preview. WhatsApp sends
     // plain text, so keep the profile URL alongside the clinician below it.
-    const link =
-      location.hostname === 'dentalbarns.webflow.io'
-        ? new URL('/tdb-content/share/' + item.code, location.origin).href
-        : direct.href;
+    const link = hasSmilePreviews
+      ? new URL('/tdb-content/share/' + item.code, location.origin).href
+      : direct.href;
     return [
       timing,
       treatments.length && ['*Treatment*', ...treatments.map((name) => '💎 ' + name)].join('\n'),
@@ -185,10 +189,10 @@
     const ids = item ? item.code : codes.join('.');
     const direct = new URL('/smile-gallery', location.origin);
     direct.hash = group + '=' + ids;
-    // The existing preview feed is mounted on staging only. A fragment alone
-    // never reaches the link preview crawler. Keep email links direct.
+    // Keep direct links for email, other hosts and oversize collections.
+    // Preview crawlers need the public case numbers in the request path.
     const url =
-      location.hostname === 'dentalbarns.webflow.io' && (!codes || codes.length <= 100)
+      hasSmilePreviews && (!codes || codes.length <= 100)
         ? new URL('/tdb-content/' + group + '/' + ids, location.origin)
         : direct;
     const title = item ? item.title : 'My saved smiles';
@@ -1359,7 +1363,10 @@
             const bottom = stickyDock.anchor.getBoundingClientRect().bottom;
             animate(
               toggle,
-              [{ translate: `0px ${from.bottom - resting.bottom}px` }, { translate: `0px ${bottom - resting.bottom}px` }],
+              [
+                { translate: `0px ${from.bottom - resting.bottom}px` },
+                { translate: `0px ${bottom - resting.bottom}px` },
+              ],
               motion.duration?.(innerWidth) || 650,
               'travel',
             );

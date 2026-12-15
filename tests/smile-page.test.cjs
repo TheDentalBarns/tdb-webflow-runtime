@@ -49,6 +49,7 @@ function mountNativeControls(d) {
 }
 function setup({
   display = '',
+  origin = 'https://dentalbarns.webflow.io',
   allowed = true,
   fail = false,
   saved = null,
@@ -76,7 +77,7 @@ function setup({
     '</div>';
   const dom = new JSDOM(page, {
     pretendToBeVisual: true,
-    url: 'https://dentalbarns.webflow.io/smile-gallery' + display,
+    url: origin + '/smile-gallery' + display,
     runScripts: 'outside-only',
     virtualConsole: new VirtualConsole(),
   });
@@ -524,6 +525,36 @@ test('the exact smile beats stale filters, and sharing keeps the case details wh
     assert.equal(x.d.querySelector('dialog input').value,'https://dentalbarns.webflow.io/tdb-content/smile/001');
     assert.equal(x.w.localStorage.length,0);
   } finally { x.close(); }
+});
+
+test('live case and saved links supply preview URLs, with clean direct links for email and unknown hosts', async () => {
+  for (const origin of ['https://www.thedentalbarns.co.uk','https://example.org']) {
+    const live = origin === 'https://www.thedentalbarns.co.uk';
+    const x = galleryWithSaves({origin,display:'?utm_source=ignored'});
+    try {
+      x.w.localStorage.setItem('tdb-saved-smiles-v1','["002","001"]');
+      let copied;
+      Object.defineProperty(x.w.navigator,'clipboard',{value:{writeText:async value=>{copied=value;}}});
+      await x.w.TDBSmilePage.mount();
+      x.action('share','[data-smile-slug$="001"]').click();
+      const caption = () => new URL(x.d.querySelector('dialog a').href).searchParams.get('text');
+      const first = () => caption().split('\n').find(row=>row.startsWith('https://'));
+      const direct = origin + '/smile-gallery#smile=001';
+      assert.equal(first(),live ? origin + '/tdb-content/share/001' : direct);
+      assert.doesNotMatch(caption(),/utm_source|002|webflow\.io/);
+      const email = new URL(x.d.querySelector('dialog .smile-share_email').href);
+      assert.ok(email.searchParams.get('body').endsWith(direct));
+      x.action('copy').click(); await tick();
+      assert.equal(copied,live ? origin + '/tdb-content/smile/001' : direct);
+      x.d.querySelector('dialog .tdb-drawer_close').click();
+      x.action('saved','.smile-saved').click(); await tick();
+      x.action('collection').click();
+      const pair = origin + (live ? '/tdb-content/smiles/002.001' : '/smile-gallery#smiles=002.001');
+      assert.equal(first(),pair);
+      x.action('copy').click(); await tick();
+      assert.equal(copied,pair);
+    } finally { x.close(); }
+  }
 });
 
 test('WhatsApp lists treatments on their own lines while the share dialog keeps the full names', async () => {
