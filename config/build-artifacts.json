@@ -178,6 +178,7 @@
         "src/shared/consent-decision.js",
         "src/consent/banner.js",
         "src/shared/hero-control-motion.js",
+        "src/shared/vip-countdown.js",
         "src/consent/consent.js",
         "src/shared/phone-landscape.js",
         "src/navbar/navbar-state.js",
@@ -186,10 +187,10 @@
         "src/navbar/navbar-mobile-lock.js",
         "src/navbar/navbar-loader.js"
       ],
-      "sha256": "11e5dcabd38651c0c67f9f8da3b033f24efb38a91fedb2f9f3329b018632ce29",
-      "raw": 32307,
-      "gzip": 10703,
-      "brotli": 9602
+      "sha256": "a973b1bf63cb4887c5f22b090124ec7a1d9ddf5ab9bb0ccc886a24d3976a57f9",
+      "raw": 34759,
+      "gzip": 11572,
+      "brotli": 10397
     },
     "dist/tdb-gallery.js": {
       "sources": [

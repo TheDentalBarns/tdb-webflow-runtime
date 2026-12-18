@@ -20,6 +20,7 @@ module.exports = {
     'src/shared/consent-decision.js',
     'src/consent/banner.js',
     'src/shared/hero-control-motion.js',
+    'src/shared/vip-countdown.js',
     'src/consent/consent.js',
     'src/shared/phone-landscape.js',
     'src/navbar/navbar-state.js',
