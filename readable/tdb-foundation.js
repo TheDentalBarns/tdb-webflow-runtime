@@ -211,6 +211,43 @@
   const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const cookie = window.TDBConsentCookie,
     byId = (id) => document.getElementById(id);
+  // A cold VIP shortcut can beat the deferred attribution module. Supply only
+  // this page's campaign labels for the synchronous Webflow serialization.
+  function includeJoinCampaign(event) {
+    const form = event.target;
+    if (
+      window.TDBAttribution ||
+      event.defaultPrevented ||
+      !(form instanceof HTMLFormElement) ||
+      !form.matches(
+        'form[ms-code-submit-form]:is(#vip-drawer-form,#vip-inline-form,#email-form[data-tdb-vip-form])',
+      ) ||
+      form.getAttribute('action') ||
+      form.matches(':invalid') ||
+      readDecision().action !== 'reject'
+    )
+      return;
+    const params = new URLSearchParams(location.search);
+    const fields = [];
+    for (const key of ['source', 'medium', 'campaign', 'id', 'content', 'term']) {
+      const value = params.get('utm_' + key)?.trim();
+      if (!value) continue;
+      for (const prefix of ['tdb_utm_', 'tdb_last_utm_']) {
+        const name = prefix + key;
+        if (form.elements.namedItem(name)) continue;
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = value;
+        fields.push(input);
+      }
+    }
+    if (!fields.length) return;
+    form.append(...fields);
+    setTimeout(() => {
+      if (!form.dataset.tdbAttributionBound) fields.forEach((field) => field.remove());
+    }, 0);
+  }
   function savedDecision() {
     const record = cookie.read(),
       action = cookie.action(record);
@@ -413,6 +450,7 @@
         if (drawer && reducedMotion()) finishAnimations(drawer);
         control?.setAttribute('aria-busy', 'true');
         choose(false, true);
+        document.addEventListener('submit', includeJoinCampaign, true);
         // The native component opts in. The release always supplies the executable URL.
         // Warm the five ordinary dependencies in parallel on this same gesture.
         for (const hint of hints) {

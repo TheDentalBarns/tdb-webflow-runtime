@@ -245,3 +245,107 @@ test('the shortcut is available only in the first campaign prompt and its third 
     f.button.dispatchEvent(key(false));assert.equal(f.d.activeElement,accept);
   } finally { f.close(); }
 });
+
+// Exercise a late-mounted Webflow form before the deferred attribution owner arrives.
+for (const id of ['vip-drawer-form', 'vip-inline-form', 'email-form']) {
+  test('essential-only shortcut keeps current UTMs on a valid ' + id + ' submit', () => {
+    const f = fixture({native:true});
+    try {
+      const {w,d}=f;
+      w.history.replaceState(null,'','?utm_source=meta&utm_medium=paid&utm_campaign=Boxing+Day&utm_id=123&utm_term=upper&utm_content=creative%2B2&fbclid=secret&email=private');
+      f.button.click();
+      f.api.vipIntent(false);
+      const writes=f.writes();
+      const form=d.createElement('form');
+      form.id=id;
+      if (id==='email-form') form.setAttribute('data-tdb-vip-form','');
+      form.setAttribute('ms-code-submit-form','');
+      form.innerHTML='<input type="checkbox" required><input type="checkbox" required>';
+      d.body.append(form);
+      const sent=[];
+      d.addEventListener('submit', e=>{
+        e.preventDefault();
+        sent.push([...new w.FormData(e.target)].filter(([k])=>k.startsWith('tdb_')));
+      });
+      form.requestSubmit();
+      assert.equal(sent.length,0);
+      assert.equal(form.querySelectorAll('[type=hidden]').length,0);
+      for (const input of form.elements) input.checked=true;
+      form.requestSubmit();
+      f.advance(1);
+      assert.equal(form.querySelectorAll('[type=hidden]').length,0);
+      form.requestSubmit();
+      for (const fields of sent) {
+        assert.equal(fields.length,12);
+        const data=Object.fromEntries(fields);
+        for (const prefix of ['tdb_','tdb_last_']) {
+          for (const [name,value] of Object.entries({source:'meta',medium:'paid',campaign:'Boxing Day',id:'123',term:'upper',content:'creative+2'}))
+            assert.equal(data[prefix+'utm_'+name],value);
+        }
+      }
+      assert.equal(sent.length,2);
+      assert.equal(f.writes(),writes);
+      assert.equal(w.localStorage.length+w.sessionStorage.length,0);
+      assert.deepEqual([...f.api.currentState().categories],['strict']);
+      w.eval(read('src/attribution/attribution.js'));
+      form.requestSubmit();
+      assert.equal(sent[2].length,61);
+      assert.equal(new Set(sent[2].map(([k])=>k)).size,61);
+      assert.equal(Object.fromEntries(sent[2]).tdb_utm_source,'meta');
+      assert.equal(w.localStorage.length+w.sessionStorage.length,0);
+    } finally {f.close();}
+  });
+}
+test('shortcut fallback ignores unrelated, external, undecorated and ordinary reject paths',()=>{
+  for(const mode of ['other','external','untagged','reject','withdrawn']){
+    const f=fixture({native:true});
+    try {
+      const {w,d}=f;
+      if(mode!=='untagged') w.history.replaceState(null,'','?utm_source=meta');
+      if(mode==='reject') d.getElementById('cookiescript_reject').click();
+      else f.button.click();
+      const form=d.createElement('form');
+      form.id=mode==='other'?'newsletter':'vip-inline-form';
+      form.setAttribute('ms-code-submit-form','');
+      if(mode==='external') form.action='https://example.org/';
+      if(mode==='withdrawn') w.history.replaceState(null,'','/vip/test');
+      d.body.append(form);
+      d.addEventListener('submit',e=>e.preventDefault());
+      form.requestSubmit();
+      assert.equal(form.elements.length,0);
+    } finally {f.close();}
+  }
+});
+test('Webflow serializes shortcut UTMs before deferred attribution, including retry', {skip:!process.env.TDB_WEBFLOW_FORMS_FIXTURE}, ()=>{
+  const f=fixture({native:true});
+  const {w,d}=f;
+  try {
+    d.documentElement.setAttribute('data-wf-site','test');
+    w.history.replaceState(null,'','?utm_source=meta&utm_content=ad42&fbclid=private');
+    f.button.click();
+    f.api.vipIntent(false);
+    d.body.insertAdjacentHTML('beforeend','<div class="w-form"><form id="vip-drawer-form" ms-code-submit-form><input type="checkbox" required checked name="Consent"><input type="checkbox" required checked name="Share"><input type="submit" value="Join"></form><div class="w-form-done"></div><div class="w-form-fail"></div></div>');
+    const $=require('jquery')(w), requests=[],registry={};
+    $.ajax=opts=>{const result=$.Deferred();requests.push({result,fields:opts.data.fields});return result;};
+    let api;
+    const cache={3949:{env:()=>false,define:(_,init)=>{api=init($,{debounce:fn=>fn});}}};
+    w.webpackChunk={push:entry=>Object.assign(registry,entry[1])};
+    w.eval(read(process.env.TDB_WEBFLOW_FORMS_FIXTURE));
+    function req(id){if(cache[id])return cache[id];const m={exports:{}};registry[id](m,m.exports,req);return cache[id]=m.exports;}
+    req(7527);
+    api.ready();
+    const send=()=>d.querySelector('#vip-drawer-form [type=submit]').click();
+    send();
+    assert.equal(requests.length,1);
+    requests[0].result.reject();
+    f.advance(1);
+    send();
+    assert.equal(requests.length,2);
+    for(const {fields} of requests){
+      assert.equal(fields.tdb_utm_source,'meta');
+      assert.equal(fields.tdb_last_utm_content,'ad42');
+      assert.equal(Object.keys(fields).filter(k=>k.startsWith('tdb_')).length,4);
+    }
+    assert.equal(w.localStorage.length+w.sessionStorage.length,0);
+  } finally {f.close();}
+});
