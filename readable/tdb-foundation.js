@@ -639,7 +639,7 @@
 (() => {
   'use strict';
   const root = document.querySelector('[data-vip-countdown]');
-  if (!root || root.closest('.w-condition-invisible') || root.hasAttribute('data-running')) return;
+  if (!root || root.hasAttribute('data-running')) return;
   const read = (name) => root.querySelector('[data-vip-' + name + ']')?.textContent.trim();
   function instant(value) {
     if (/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/.test(value))
@@ -664,13 +664,21 @@
   }
   const deadline = instant(read('target'));
   const slots = [...root.querySelectorAll('[data-vip-unit]')];
-  if (!Number.isFinite(deadline) || slots.length !== 4) return;
+  if (root.closest('.w-condition-invisible') || !Number.isFinite(deadline) || slots.length !== 4) {
+    root.hidden = true;
+    return;
+  }
   const hero = root.closest('.section_hero-vimeo');
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   let timer, tickers, previous;
+  const stagger = [];
+  function resume(event) {
+    if (event.persisted) render();
+  }
   root.setAttribute('data-running', '');
   function pause() {
     clearTimeout(timer);
+    stagger.splice(0).forEach((id) => clearTimeout(id));
     tickers?.forEach((t) => t.settle());
   }
   function complete() {
@@ -682,16 +690,20 @@
     if (title && heading) title.textContent = heading;
     if (subtitle && message) subtitle.textContent = message;
     document.removeEventListener('visibilitychange', render);
-    window.removeEventListener('pageshow', render);
+    window.removeEventListener('pageshow', resume);
     window.removeEventListener('pagehide', pause);
     tickers?.forEach((t) => t.destroy());
   }
-  function render() {
+  function render(enter = false) {
     pause();
     if (document.hidden) return;
     const ms = deadline - Date.now();
     if (ms <= 0) return complete();
-    const s = Math.ceil(ms / 1000);
+    // Aim the entrance at the second that will be showing when it settles.
+    const intro = enter === true && !reduce.matches && ms > 2000;
+    const gap = 80;
+    const elapsed = intro ? (window.TDBMotion.defaults?.ticker || 400) + 3 * gap : 0;
+    const s = Math.ceil((ms - elapsed) / 1000);
     const values = [
       Math.floor(s / 86400),
       Math.floor(s / 3600) % 24,
@@ -700,18 +712,28 @@
     ];
     slots.forEach((node, i) => {
       const value = String(values[i]).padStart(2, '0');
-      if (tickers) tickers[i].update(value, -1, previous === s + 1 && !reduce.matches);
+      if (intro) {
+        const roll = () => tickers[i].update(value, 1, !reduce.matches);
+        if (i) stagger.push(setTimeout(roll, gap * i));
+        else roll();
+      } else if (tickers) tickers[i].update(value, -1, previous === s + 1 && !reduce.matches);
       else if (node.textContent !== value) node.textContent = value;
     });
     root.hidden = false;
     previous = s;
-    timer = setTimeout(render, ((ms - 1) % 1000) + 1);
+    timer = setTimeout(render, ms - (s - 1) * 1000);
   }
   document.addEventListener('visibilitychange', render);
-  window.addEventListener('pageshow', render);
+  window.addEventListener('pageshow', resume);
   window.addEventListener('pagehide', pause);
-  render();
-  if (deadline <= Date.now() || reduce.matches || !window.TDBModules || !window.TDBRelease) return;
+  if (deadline - Date.now() <= 2000 || reduce.matches || !window.TDBModules || !window.TDBRelease) {
+    render();
+    if (deadline <= Date.now() || reduce.matches || !window.TDBModules || !window.TDBRelease)
+      return;
+  } else {
+    // Slow or unavailable animation assets must never strand the placeholders.
+    timer = setTimeout(render, 650);
+  }
   const load = (file, ready) => window.TDBModules.load(window.TDBRelease.asset(file), { ready });
   Promise.all([
     load('tdb-motion.js', () => !!window.TDBMotion),
@@ -727,9 +749,10 @@
           incomingClass: 'vip-countdown_next',
         }),
       );
+      if (previous === undefined) render(true);
     })
     .catch(() => {
-      /* Keep the static, once-per-second text updates. */
+      render();
     });
 })();
 

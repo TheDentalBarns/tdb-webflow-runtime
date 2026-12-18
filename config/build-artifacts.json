@@ -187,10 +187,10 @@
         "src/navbar/navbar-mobile-lock.js",
         "src/navbar/navbar-loader.js"
       ],
-      "sha256": "a973b1bf63cb4887c5f22b090124ec7a1d9ddf5ab9bb0ccc886a24d3976a57f9",
-      "raw": 34759,
-      "gzip": 11572,
-      "brotli": 10397
+      "sha256": "9fad6083dd227be780b03f08b0538502753bc8976bf6b501ac990580e4bd85e9",
+      "raw": 35149,
+      "gzip": 11717,
+      "brotli": 10539
     },
     "dist/tdb-gallery.js": {
       "sources": [
