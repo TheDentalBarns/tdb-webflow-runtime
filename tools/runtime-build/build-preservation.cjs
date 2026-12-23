@@ -37,10 +37,15 @@ function source(file) {
       JSON.stringify(require('./motion-profile.cjs').readProfile()),
     );
   if (file === 'src/banner/announcement.js')
-    code = code.replace(
-      '__TDB_ANNOUNCEMENT_TEMPLATE__',
-      JSON.stringify(read('src/banner/template.html').trim()),
-    );
+    code = code
+      .replace(
+        '__TDB_SIGNATURE_PROFILE__',
+        JSON.stringify(JSON.parse(read('src/banner/signature-profile.json'))),
+      )
+      .replace(
+        '__TDB_ANNOUNCEMENT_TEMPLATE__',
+        JSON.stringify(read('src/banner/template.html').trim()),
+      );
   if (file === 'src/vip-drawer/content.js')
     code = code.replace(
       '__TDB_VIP_CONTENT__',

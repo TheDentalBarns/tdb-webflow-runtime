@@ -1,8 +1,16 @@
-/* TDB Announcement 2.2.0: native or deferred markup, shared Swiper/motion/tickers. */
+/* TDB Announcement 2.3.0: native or deferred markup, shared Swiper/motion/tickers. */
 (() => {
   'use strict';
   if (window.TDBAnnouncement) return;
   const instances = new Map();
+  // The active diary sync selects one verified practitioner. Preview dates,
+  // manual overrides and expired slots must never inherit that identity.
+  const signatureProfile = {
+    slug: 'dr-keely-thorne',
+    name: 'Dr Keely Thorne',
+    portrait:
+      'data:image/webp;base64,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',
+  };
   function createAnnouncement(target) {
     const root = document.documentElement;
     const formatters = new Map(),
@@ -137,6 +145,28 @@
       return labels.get(value);
     }
 
+    let portrait,
+      lastFit = '';
+    function fitSignature(heading, slot) {
+      const panel = track.querySelector('[data-message="signature"]');
+      const width = panel?.clientWidth;
+      if (!width) return;
+      lastFit = heading + '|' + slot;
+      const title = panel.querySelector('.tdb-announcement-title');
+      const detail = panel.querySelector('.tdb-announcement-detail');
+      const compact = title.scrollWidth > width || window.innerWidth <= 384;
+      const shortHeading = compact ? heading.split(' ✦ ')[0] : heading;
+      const shortSlot =
+        detail.scrollWidth > width || window.innerWidth < 370 ? slot.replace(/^[^ ]+ /, '') : slot;
+      for (const slide of panels) {
+        if (slide.dataset.message !== 'signature') continue;
+        setText(slide.querySelector('.tdb-announcement-title'), shortHeading);
+        setText(slide.querySelector('.tdb-announcement-slot'), shortSlot);
+      }
+      const fits = detail.scrollWidth <= width && title.scrollWidth <= width;
+      button.toggleAttribute('data-name-hidden', !fits);
+    }
+
     function settleSlide() {
       if (!swiper || !moving) return;
       swiper.setTransition(0);
@@ -217,22 +247,46 @@
         (preview ? 'Preview · ' : '') + (campaign?.signatureHeading?.trim() || config.signature);
       const smileHeading =
         (preview ? 'Preview · ' : '') + (remaining ? config.title : config.bookedTitle);
+      const live = dataState === 'ready' && time(config.nextSlot) > Date.now();
+      const named = Boolean(
+        live &&
+          showSignature &&
+          portrait &&
+          shell.dataset.signaturePractitioner === signatureProfile.slug &&
+          !preview &&
+          !Object.hasOwn(overrides, 'nextSlot'),
+      );
+      const showPortrait = named && signatureState;
+      button.toggleAttribute('data-practitioner', showPortrait);
+      if (portrait) {
+        if (showPortrait && !portrait.hasAttribute('src')) portrait.src = signatureProfile.portrait;
+        portrait.hidden = !showPortrait;
+      }
+      const fullSlot = slotText();
+      const fitKey = named ? signatureHeading + '|' + fullSlot : '';
+      const refit = named && lastFit !== fitKey;
+      if (!named || refit) {
+        lastFit = '';
+        button.removeAttribute('data-name-hidden');
+      }
       panels.forEach((panel) => {
         const signature = panel.dataset.message === 'signature';
         const current = panel === swiper.slides[swiper.activeIndex];
         attribute(panel, 'aria-hidden', !current);
-        setText(
-          panel.querySelector('.tdb-announcement-title'),
-          signature ? signatureHeading : smileHeading,
-        );
+        if (!signature || !named || refit)
+          setText(
+            panel.querySelector('.tdb-announcement-title'),
+            signature ? signatureHeading : smileHeading,
+          );
         if (signature) {
           const action = panel.querySelector('.tdb-announcement-slot');
-          setText(action, slotText());
-          attribute(
-            action,
-            'data-live',
-            dataState === 'ready' && time(config.nextSlot) > Date.now(),
-          );
+          if (!named || refit) setText(action, fullSlot);
+          const name = panel.querySelector('.tdb-announcement-name');
+          if (name) {
+            name.hidden = !named;
+            setText(name, named ? signatureProfile.name : '');
+          }
+          attribute(action, 'data-live', live);
           attribute(action, 'data-pulse', visible && current && !moving);
         } else {
           const counters = panel.querySelector('.tdb-announcement-countdown');
@@ -242,8 +296,9 @@
           action.hidden = Boolean(remaining);
         }
       });
+      if (showPortrait && visible && !moving && !lastFit) fitSignature(signatureHeading, fullSlot);
       const label = signatureState
-        ? signatureHeading + '. ' + slotText()
+        ? signatureHeading + '. ' + fullSlot + (named ? ' with ' + signatureProfile.name : '')
         : smileHeading + '. ' + (remaining ? slotText(config.deadline) : config.rest);
       attribute(button, 'aria-label', label + '. Open VIP appointments');
       if (remaining) {
@@ -424,12 +479,13 @@
       ) {
         const template = document.createElement('template');
         template.innerHTML =
-          '<a draggable="false" tabindex="-1" aria-controls="tdb-vip-drawer" aria-haspopup="dialog" role="button" href="/vip/become-a-patient" class="tdb-announcement padding-global w-button"><span aria-hidden="true" class="tdb-announcement-spacer"></span> <span class="tdb-announcement-viewport"><span class="tdb-announcement-track"> <span data-message="signature" class="tdb-announcement-panel"><span class="tdb-announcement-title">Signature Assessment ✦ Next appointment</span><span class="tdb-announcement-lower tdb-announcement-slot">Enquire about appointments</span></span><span data-message="smile" class="tdb-announcement-panel"><span class="tdb-announcement-title">Smile Design</span><span class="tdb-announcement-lower"><span aria-hidden="true" class="tdb-announcement-countdown"><span class="tdb-announcement-unit"><span class="tdb-announcement-value"><span data-countdown-unit="0" class="tdb-announcement-digit">00</span></span><small class="tdb-announcement-label">Days</small></span><span class="tdb-announcement-unit"><span class="tdb-announcement-value"><span data-countdown-unit="1" class="tdb-announcement-digit">00</span></span><small class="tdb-announcement-label">Hours</small></span><span class="tdb-announcement-unit"><span class="tdb-announcement-value"><span data-countdown-unit="2" class="tdb-announcement-digit">00</span></span><small class="tdb-announcement-label">Minutes</small></span><span class="tdb-announcement-unit"><span class="tdb-announcement-value"><span data-countdown-unit="3" class="tdb-announcement-digit">00</span></span><small class="tdb-announcement-label">Seconds</small></span></span><span data-announcement-action="">Join The Dental Barns VIP</span></span></span></span></span><span aria-hidden="true" class="tdb-announcement-circle"><span class="tdb-announcement-arrow"></span><svg viewBox="0 0 44 44" class="tdb-announcement-dial"><circle r="21.5" cy="22" cx="22"></circle><circle pathLength="1" r="21.5" cy="22" cx="22" class="tdb-announcement-progress"></circle></svg></span></a>';
+          '<a draggable="false" tabindex="-1" aria-controls="tdb-vip-drawer" aria-haspopup="dialog" role="button" href="/vip/become-a-patient" class="tdb-announcement padding-global w-button"><span aria-hidden="true" class="tdb-announcement-spacer"><img class="tdb-announcement-portrait" hidden alt="" width="48" height="48" decoding="async"></span> <span class="tdb-announcement-viewport"><span class="tdb-announcement-track"> <span data-message="signature" class="tdb-announcement-panel"><span class="tdb-announcement-title">Signature Assessment ✦ Next appointment</span><span class="tdb-announcement-lower tdb-announcement-detail"><span class="tdb-announcement-slot">Enquire about appointments</span><span class="tdb-announcement-name" hidden></span></span></span><span data-message="smile" class="tdb-announcement-panel"><span class="tdb-announcement-title">Smile Design</span><span class="tdb-announcement-lower"><span aria-hidden="true" class="tdb-announcement-countdown"><span class="tdb-announcement-unit"><span class="tdb-announcement-value"><span data-countdown-unit="0" class="tdb-announcement-digit">00</span></span><small class="tdb-announcement-label">Days</small></span><span class="tdb-announcement-unit"><span class="tdb-announcement-value"><span data-countdown-unit="1" class="tdb-announcement-digit">00</span></span><small class="tdb-announcement-label">Hours</small></span><span class="tdb-announcement-unit"><span class="tdb-announcement-value"><span data-countdown-unit="2" class="tdb-announcement-digit">00</span></span><small class="tdb-announcement-label">Minutes</small></span><span class="tdb-announcement-unit"><span class="tdb-announcement-value"><span data-countdown-unit="3" class="tdb-announcement-digit">00</span></span><small class="tdb-announcement-label">Seconds</small></span></span><span data-announcement-action="">Join The Dental Barns VIP</span></span></span></span></span><span aria-hidden="true" class="tdb-announcement-circle"><span class="tdb-announcement-arrow"></span><svg viewBox="0 0 44 44" class="tdb-announcement-dial"><circle r="21.5" cy="22" cx="22"></circle><circle pathLength="1" r="21.5" cy="22" cx="22" class="tdb-announcement-progress"></circle></svg></span></a>';
         shell.append(template.content.cloneNode(true));
       }
       started = true;
       events.forEach((name) => window.removeEventListener(name, consentReady));
       button = shell.querySelector('.tdb-announcement');
+      portrait = button.querySelector('.tdb-announcement-portrait');
       const viewport = shell.querySelector('.tdb-announcement-viewport');
       track = shell.querySelector('.tdb-announcement-track');
       progress = shell.querySelector('.tdb-announcement-progress');
@@ -455,6 +511,8 @@
           autoplay: false,
           on: {
             resize(instance) {
+              lastFit = '';
+              if (swiper) render();
               instance.params.longSwipesRatio = Math.min(0.15, 40 / Math.max(1, instance.width));
             },
             beforeTransitionStart() {
@@ -482,6 +540,10 @@
           incomingClass: 'tdb-announcement-ticker-incoming',
         }),
       }));
+      document.fonts?.ready.then(() => {
+        lastFit = '';
+        render();
+      });
       bindSwiping();
       shell.addEventListener('mouseenter', () => {
         hovered = interacting = true;
@@ -560,7 +622,7 @@
       start();
     }
     const api = Object.freeze({
-      version: '2.2.0',
+      version: '2.3.0',
       configure(next) {
         overrides = { ...overrides, ...next };
         config = { ...config, ...next };
@@ -569,7 +631,7 @@
         render();
       },
       status: () => ({
-        version: '2.2.0',
+        version: '2.3.0',
         mounted: started,
         mode,
         deadline: config.deadline,
@@ -594,7 +656,7 @@
   }
   window.TDBSwiper.register('announcement', { mount: createAnnouncement });
   window.TDBAnnouncement = Object.freeze({
-    version: '2.2.0',
+    version: '2.3.0',
     mount(target) {
       if (instances.has(target)) return instances.get(target);
       const instance = window.TDBSwiper.mount('announcement', target);
@@ -606,7 +668,7 @@
     },
     status: () =>
       [...instances.values()].map((instance) => instance.status())[0] || {
-        version: '2.2.0',
+        version: '2.3.0',
         mounted: false,
       },
   });

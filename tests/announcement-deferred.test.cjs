@@ -158,3 +158,51 @@ test('the Signature banner displays its campaign CMS heading and otherwise uses 
     } finally { h.close(); }
   }
 });
+
+test('the shared shell shows the matched practitioner only for a real future Signature slot', async () => {
+  const h = setup();
+  try {
+    h.shell.dataset.signaturePractitioner = 'dr-keely-thorne';
+    const api = h.mount(); await tick(); await tick();
+    const button = h.shell.querySelector('.tdb-announcement');
+    const portrait = button.querySelector('.tdb-announcement-portrait');
+    const name = button.querySelector('.tdb-announcement-name');
+    assert.match(portrait.src, /^data:image\/webp;base64,/);
+    assert.equal(portrait.hidden, false);
+    assert.equal(name.textContent, 'Dr Keely Thorne');
+    assert.match(button.getAttribute('aria-label'), /with Dr Keely Thorne/);
+    const arrow = key => button.dispatchEvent(new h.w.KeyboardEvent('keydown',{key,bubbles:true}));
+    arrow('ArrowRight');
+    assert.equal(portrait.hidden, true);
+    assert.doesNotMatch(button.getAttribute('aria-label'), /Keely/);
+    arrow('ArrowLeft');
+    assert.equal(portrait.hidden, false);
+    for (const nextSlot of [null, '2020-01-01T00:00:00.000Z']) {
+      h.update({ state:'ready', data:{...data,nextSlot} });
+      assert.equal(name.hidden,true);
+      assert.equal(portrait.hidden,true);
+      assert.equal(button.querySelector('.tdb-announcement-slot').textContent,data.action);
+    }
+    h.update({state:'ready',data});
+    assert.equal(portrait.hidden,false);
+    h.update({state:'unavailable',data:null});
+    assert.equal(portrait.hidden,true);
+    h.update({state:'ready',data});
+    api.configure({nextSlot:'2099-09-30T10:00:00.000Z'});
+    assert.equal(portrait.hidden,true);
+    assert.equal(name.textContent,'');
+  } finally { h.close(); }
+});
+test('unmatched profiles, preview and countdown-only pages never load a portrait',async()=>{
+  for (const mode of ['other','preview','countdown']) {
+    const h=setup();
+    try {
+      h.shell.dataset.signaturePractitioner=mode==='other'?'other':'dr-keely-thorne';
+      if(mode==='preview')h.w.history.replaceState(null,'','/?banner-preview');
+      if(mode==='countdown') h.w.document.head.insertAdjacentHTML('beforeend','<meta name="tdb-vip-campaign" data-signature-assessment="false" data-smile-design="true">');
+      h.mount();await tick();await tick();
+      assert.equal(h.shell.querySelector('.tdb-announcement-portrait').hasAttribute('src'),false);
+      assert.equal(h.shell.querySelector('.tdb-announcement').hasAttribute('data-practitioner'),false);
+    } finally {h.close();}
+  }
+});

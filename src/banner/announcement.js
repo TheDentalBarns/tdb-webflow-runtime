@@ -1,8 +1,11 @@
-/* TDB Announcement 2.2.0: native or deferred markup, shared Swiper/motion/tickers. */
+/* TDB Announcement 2.3.0: native or deferred markup, shared Swiper/motion/tickers. */
 (() => {
   'use strict';
   if (window.TDBAnnouncement) return;
   const instances = new Map();
+  // The active diary sync selects one verified practitioner. Preview dates,
+  // manual overrides and expired slots must never inherit that identity.
+  const signatureProfile = __TDB_SIGNATURE_PROFILE__;
   function createAnnouncement(target) {
     const root = document.documentElement;
     const formatters = new Map(),
@@ -137,6 +140,28 @@
       return labels.get(value);
     }
 
+    let portrait,
+      lastFit = '';
+    function fitSignature(heading, slot) {
+      const panel = track.querySelector('[data-message="signature"]');
+      const width = panel?.clientWidth;
+      if (!width) return;
+      lastFit = heading + '|' + slot;
+      const title = panel.querySelector('.tdb-announcement-title');
+      const detail = panel.querySelector('.tdb-announcement-detail');
+      const compact = title.scrollWidth > width || window.innerWidth <= 384;
+      const shortHeading = compact ? heading.split(' ✦ ')[0] : heading;
+      const shortSlot =
+        detail.scrollWidth > width || window.innerWidth < 370 ? slot.replace(/^[^ ]+ /, '') : slot;
+      for (const slide of panels) {
+        if (slide.dataset.message !== 'signature') continue;
+        setText(slide.querySelector('.tdb-announcement-title'), shortHeading);
+        setText(slide.querySelector('.tdb-announcement-slot'), shortSlot);
+      }
+      const fits = detail.scrollWidth <= width && title.scrollWidth <= width;
+      button.toggleAttribute('data-name-hidden', !fits);
+    }
+
     function settleSlide() {
       if (!swiper || !moving) return;
       swiper.setTransition(0);
@@ -217,22 +242,46 @@
         (preview ? 'Preview · ' : '') + (campaign?.signatureHeading?.trim() || config.signature);
       const smileHeading =
         (preview ? 'Preview · ' : '') + (remaining ? config.title : config.bookedTitle);
+      const live = dataState === 'ready' && time(config.nextSlot) > Date.now();
+      const named = Boolean(
+        live &&
+          showSignature &&
+          portrait &&
+          shell.dataset.signaturePractitioner === signatureProfile.slug &&
+          !preview &&
+          !Object.hasOwn(overrides, 'nextSlot'),
+      );
+      const showPortrait = named && signatureState;
+      button.toggleAttribute('data-practitioner', showPortrait);
+      if (portrait) {
+        if (showPortrait && !portrait.hasAttribute('src')) portrait.src = signatureProfile.portrait;
+        portrait.hidden = !showPortrait;
+      }
+      const fullSlot = slotText();
+      const fitKey = named ? signatureHeading + '|' + fullSlot : '';
+      const refit = named && lastFit !== fitKey;
+      if (!named || refit) {
+        lastFit = '';
+        button.removeAttribute('data-name-hidden');
+      }
       panels.forEach((panel) => {
         const signature = panel.dataset.message === 'signature';
         const current = panel === swiper.slides[swiper.activeIndex];
         attribute(panel, 'aria-hidden', !current);
-        setText(
-          panel.querySelector('.tdb-announcement-title'),
-          signature ? signatureHeading : smileHeading,
-        );
+        if (!signature || !named || refit)
+          setText(
+            panel.querySelector('.tdb-announcement-title'),
+            signature ? signatureHeading : smileHeading,
+          );
         if (signature) {
           const action = panel.querySelector('.tdb-announcement-slot');
-          setText(action, slotText());
-          attribute(
-            action,
-            'data-live',
-            dataState === 'ready' && time(config.nextSlot) > Date.now(),
-          );
+          if (!named || refit) setText(action, fullSlot);
+          const name = panel.querySelector('.tdb-announcement-name');
+          if (name) {
+            name.hidden = !named;
+            setText(name, named ? signatureProfile.name : '');
+          }
+          attribute(action, 'data-live', live);
           attribute(action, 'data-pulse', visible && current && !moving);
         } else {
           const counters = panel.querySelector('.tdb-announcement-countdown');
@@ -242,8 +291,9 @@
           action.hidden = Boolean(remaining);
         }
       });
+      if (showPortrait && visible && !moving && !lastFit) fitSignature(signatureHeading, fullSlot);
       const label = signatureState
-        ? signatureHeading + '. ' + slotText()
+        ? signatureHeading + '. ' + fullSlot + (named ? ' with ' + signatureProfile.name : '')
         : smileHeading + '. ' + (remaining ? slotText(config.deadline) : config.rest);
       attribute(button, 'aria-label', label + '. Open VIP appointments');
       if (remaining) {
@@ -429,6 +479,7 @@
       started = true;
       events.forEach((name) => window.removeEventListener(name, consentReady));
       button = shell.querySelector('.tdb-announcement');
+      portrait = button.querySelector('.tdb-announcement-portrait');
       const viewport = shell.querySelector('.tdb-announcement-viewport');
       track = shell.querySelector('.tdb-announcement-track');
       progress = shell.querySelector('.tdb-announcement-progress');
@@ -454,6 +505,8 @@
           autoplay: false,
           on: {
             resize(instance) {
+              lastFit = '';
+              if (swiper) render();
               instance.params.longSwipesRatio = Math.min(0.15, 40 / Math.max(1, instance.width));
             },
             beforeTransitionStart() {
@@ -481,6 +534,10 @@
           incomingClass: 'tdb-announcement-ticker-incoming',
         }),
       }));
+      document.fonts?.ready.then(() => {
+        lastFit = '';
+        render();
+      });
       bindSwiping();
       shell.addEventListener('mouseenter', () => {
         hovered = interacting = true;
@@ -559,7 +616,7 @@
       start();
     }
     const api = Object.freeze({
-      version: '2.2.0',
+      version: '2.3.0',
       configure(next) {
         overrides = { ...overrides, ...next };
         config = { ...config, ...next };
@@ -568,7 +625,7 @@
         render();
       },
       status: () => ({
-        version: '2.2.0',
+        version: '2.3.0',
         mounted: started,
         mode,
         deadline: config.deadline,
@@ -593,7 +650,7 @@
   }
   window.TDBSwiper.register('announcement', { mount: createAnnouncement });
   window.TDBAnnouncement = Object.freeze({
-    version: '2.2.0',
+    version: '2.3.0',
     mount(target) {
       if (instances.has(target)) return instances.get(target);
       const instance = window.TDBSwiper.mount('announcement', target);
@@ -605,7 +662,7 @@
     },
     status: () =>
       [...instances.values()].map((instance) => instance.status())[0] || {
-        version: '2.2.0',
+        version: '2.3.0',
         mounted: false,
       },
   });
