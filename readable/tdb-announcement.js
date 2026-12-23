@@ -145,11 +145,11 @@
       return labels.get(value);
     }
 
-    let portrait,
+    let portraits = [],
       lastFit = '';
     function fitSignature(heading, slot) {
       const panel = track.querySelector('[data-message="signature"]');
-      const width = panel?.clientWidth;
+      const width = panel?.querySelector('.tdb-announcement-detail')?.clientWidth;
       if (!width) return;
       lastFit = heading + '|' + slot;
       const title = panel.querySelector('.tdb-announcement-title');
@@ -251,16 +251,16 @@
       const named = Boolean(
         live &&
           showSignature &&
-          portrait &&
+          portraits.length > 0 &&
           shell.dataset.signaturePractitioner === signatureProfile.slug &&
           !preview &&
           !Object.hasOwn(overrides, 'nextSlot'),
       );
-      const showPortrait = named && signatureState;
-      button.toggleAttribute('data-practitioner', showPortrait);
-      if (portrait) {
-        if (showPortrait && !portrait.hasAttribute('src')) portrait.src = signatureProfile.portrait;
-        portrait.hidden = !showPortrait;
+      // Keep the image on its slide (including Swiper loop copies) throughout a drag.
+      button.toggleAttribute('data-practitioner', named);
+      for (const portrait of portraits) {
+        if (named && !portrait.hasAttribute('src')) portrait.src = signatureProfile.portrait;
+        portrait.hidden = !named;
       }
       const fullSlot = slotText();
       const fitKey = named ? signatureHeading + '|' + fullSlot : '';
@@ -296,7 +296,7 @@
           action.hidden = Boolean(remaining);
         }
       });
-      if (showPortrait && visible && !moving && !lastFit) fitSignature(signatureHeading, fullSlot);
+      if (named && visible && !moving && !lastFit) fitSignature(signatureHeading, fullSlot);
       const label = signatureState
         ? signatureHeading + '. ' + fullSlot + (named ? ' with ' + signatureProfile.name : '')
         : smileHeading + '. ' + (remaining ? slotText(config.deadline) : config.rest);
@@ -479,13 +479,12 @@
       ) {
         const template = document.createElement('template');
         template.innerHTML =
-          '<a draggable="false" tabindex="-1" aria-controls="tdb-vip-drawer" aria-haspopup="dialog" role="button" href="/vip/become-a-patient" class="tdb-announcement padding-global w-button"><span aria-hidden="true" class="tdb-announcement-spacer"><img class="tdb-announcement-portrait" hidden alt="" width="48" height="48" decoding="async"></span> <span class="tdb-announcement-viewport"><span class="tdb-announcement-track"> <span data-message="signature" class="tdb-announcement-panel"><span class="tdb-announcement-title">Signature Assessment ✦ Next appointment</span><span class="tdb-announcement-lower tdb-announcement-detail"><span class="tdb-announcement-slot">Enquire about appointments</span><span class="tdb-announcement-name" hidden></span></span></span><span data-message="smile" class="tdb-announcement-panel"><span class="tdb-announcement-title">Smile Design</span><span class="tdb-announcement-lower"><span aria-hidden="true" class="tdb-announcement-countdown"><span class="tdb-announcement-unit"><span class="tdb-announcement-value"><span data-countdown-unit="0" class="tdb-announcement-digit">00</span></span><small class="tdb-announcement-label">Days</small></span><span class="tdb-announcement-unit"><span class="tdb-announcement-value"><span data-countdown-unit="1" class="tdb-announcement-digit">00</span></span><small class="tdb-announcement-label">Hours</small></span><span class="tdb-announcement-unit"><span class="tdb-announcement-value"><span data-countdown-unit="2" class="tdb-announcement-digit">00</span></span><small class="tdb-announcement-label">Minutes</small></span><span class="tdb-announcement-unit"><span class="tdb-announcement-value"><span data-countdown-unit="3" class="tdb-announcement-digit">00</span></span><small class="tdb-announcement-label">Seconds</small></span></span><span data-announcement-action="">Join The Dental Barns VIP</span></span></span></span></span><span aria-hidden="true" class="tdb-announcement-circle"><span class="tdb-announcement-arrow"></span><svg viewBox="0 0 44 44" class="tdb-announcement-dial"><circle r="21.5" cy="22" cx="22"></circle><circle pathLength="1" r="21.5" cy="22" cx="22" class="tdb-announcement-progress"></circle></svg></span></a>';
+          '<a draggable="false" tabindex="-1" aria-controls="tdb-vip-drawer" aria-haspopup="dialog" role="button" href="/vip/become-a-patient" class="tdb-announcement padding-global w-button"><span class="tdb-announcement-viewport"><span class="tdb-announcement-track"> <span data-message="signature" class="tdb-announcement-panel"><img class="tdb-announcement-portrait" hidden alt="" width="48" height="48" decoding="async"><span class="tdb-announcement-title">Signature Assessment ✦ Next appointment</span><span class="tdb-announcement-lower tdb-announcement-detail"><span class="tdb-announcement-slot">Enquire about appointments</span><span class="tdb-announcement-name" hidden></span></span></span><span data-message="smile" class="tdb-announcement-panel"><span class="tdb-announcement-title">Smile Design</span><span class="tdb-announcement-lower"><span aria-hidden="true" class="tdb-announcement-countdown"><span class="tdb-announcement-unit"><span class="tdb-announcement-value"><span data-countdown-unit="0" class="tdb-announcement-digit">00</span></span><small class="tdb-announcement-label">Days</small></span><span class="tdb-announcement-unit"><span class="tdb-announcement-value"><span data-countdown-unit="1" class="tdb-announcement-digit">00</span></span><small class="tdb-announcement-label">Hours</small></span><span class="tdb-announcement-unit"><span class="tdb-announcement-value"><span data-countdown-unit="2" class="tdb-announcement-digit">00</span></span><small class="tdb-announcement-label">Minutes</small></span><span class="tdb-announcement-unit"><span class="tdb-announcement-value"><span data-countdown-unit="3" class="tdb-announcement-digit">00</span></span><small class="tdb-announcement-label">Seconds</small></span></span><span data-announcement-action="">Join The Dental Barns VIP</span></span></span></span></span><span aria-hidden="true" class="tdb-announcement-circle"><span class="tdb-announcement-arrow"></span><svg viewBox="0 0 44 44" class="tdb-announcement-dial"><circle r="21.5" cy="22" cx="22"></circle><circle pathLength="1" r="21.5" cy="22" cx="22" class="tdb-announcement-progress"></circle></svg></span></a>';
         shell.append(template.content.cloneNode(true));
       }
       started = true;
       events.forEach((name) => window.removeEventListener(name, consentReady));
       button = shell.querySelector('.tdb-announcement');
-      portrait = button.querySelector('.tdb-announcement-portrait');
       const viewport = shell.querySelector('.tdb-announcement-viewport');
       track = shell.querySelector('.tdb-announcement-track');
       progress = shell.querySelector('.tdb-announcement-progress');
@@ -532,6 +531,7 @@
         },
         { bind: false },
       );
+      portraits = [...track.querySelectorAll('.tdb-announcement-portrait')];
       panels = [...track.querySelectorAll('[data-message]')];
       digitSlots = [...track.querySelectorAll('[data-countdown-unit]')].map((node) => ({
         node,

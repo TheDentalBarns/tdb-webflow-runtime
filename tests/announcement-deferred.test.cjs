@@ -173,7 +173,9 @@ test('the shared shell shows the matched practitioner only for a real future Sig
     assert.match(button.getAttribute('aria-label'), /with Dr Keely Thorne/);
     const arrow = key => button.dispatchEvent(new h.w.KeyboardEvent('keydown',{key,bubbles:true}));
     arrow('ArrowRight');
-    assert.equal(portrait.hidden, true);
+    assert.equal(portrait.hidden, false);
+    assert.equal(portrait.closest('[data-message]').dataset.message, 'signature');
+    assert.equal(portrait.closest('[data-message]').getAttribute('aria-hidden'), 'true');
     assert.doesNotMatch(button.getAttribute('aria-label'), /Keely/);
     arrow('ArrowLeft');
     assert.equal(portrait.hidden, false);
@@ -201,7 +203,7 @@ test('unmatched profiles, preview and countdown-only pages never load a portrait
       if(mode==='preview')h.w.history.replaceState(null,'','/?banner-preview');
       if(mode==='countdown') h.w.document.head.insertAdjacentHTML('beforeend','<meta name="tdb-vip-campaign" data-signature-assessment="false" data-smile-design="true">');
       h.mount();await tick();await tick();
-      assert.equal(h.shell.querySelector('.tdb-announcement-portrait').hasAttribute('src'),false);
+      assert.equal(h.shell.querySelector('.tdb-announcement-portrait[src]'),null);
       assert.equal(h.shell.querySelector('.tdb-announcement').hasAttribute('data-practitioner'),false);
     } finally {h.close();}
   }

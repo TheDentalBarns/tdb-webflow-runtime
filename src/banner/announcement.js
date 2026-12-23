@@ -140,11 +140,11 @@
       return labels.get(value);
     }
 
-    let portrait,
+    let portraits = [],
       lastFit = '';
     function fitSignature(heading, slot) {
       const panel = track.querySelector('[data-message="signature"]');
-      const width = panel?.clientWidth;
+      const width = panel?.querySelector('.tdb-announcement-detail')?.clientWidth;
       if (!width) return;
       lastFit = heading + '|' + slot;
       const title = panel.querySelector('.tdb-announcement-title');
@@ -246,16 +246,16 @@
       const named = Boolean(
         live &&
           showSignature &&
-          portrait &&
+          portraits.length > 0 &&
           shell.dataset.signaturePractitioner === signatureProfile.slug &&
           !preview &&
           !Object.hasOwn(overrides, 'nextSlot'),
       );
-      const showPortrait = named && signatureState;
-      button.toggleAttribute('data-practitioner', showPortrait);
-      if (portrait) {
-        if (showPortrait && !portrait.hasAttribute('src')) portrait.src = signatureProfile.portrait;
-        portrait.hidden = !showPortrait;
+      // Keep the image on its slide (including Swiper loop copies) throughout a drag.
+      button.toggleAttribute('data-practitioner', named);
+      for (const portrait of portraits) {
+        if (named && !portrait.hasAttribute('src')) portrait.src = signatureProfile.portrait;
+        portrait.hidden = !named;
       }
       const fullSlot = slotText();
       const fitKey = named ? signatureHeading + '|' + fullSlot : '';
@@ -291,7 +291,7 @@
           action.hidden = Boolean(remaining);
         }
       });
-      if (showPortrait && visible && !moving && !lastFit) fitSignature(signatureHeading, fullSlot);
+      if (named && visible && !moving && !lastFit) fitSignature(signatureHeading, fullSlot);
       const label = signatureState
         ? signatureHeading + '. ' + fullSlot + (named ? ' with ' + signatureProfile.name : '')
         : smileHeading + '. ' + (remaining ? slotText(config.deadline) : config.rest);
@@ -479,7 +479,6 @@
       started = true;
       events.forEach((name) => window.removeEventListener(name, consentReady));
       button = shell.querySelector('.tdb-announcement');
-      portrait = button.querySelector('.tdb-announcement-portrait');
       const viewport = shell.querySelector('.tdb-announcement-viewport');
       track = shell.querySelector('.tdb-announcement-track');
       progress = shell.querySelector('.tdb-announcement-progress');
@@ -526,6 +525,7 @@
         },
         { bind: false },
       );
+      portraits = [...track.querySelectorAll('.tdb-announcement-portrait')];
       panels = [...track.querySelectorAll('[data-message]')];
       digitSlots = [...track.querySelectorAll('[data-countdown-unit]')].map((node) => ({
         node,
