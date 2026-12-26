@@ -3247,7 +3247,7 @@ function prepareLazyIconMasks() {
       const artwork = node.classList.contains('tdb-service-faq-heading')
         ? serviceFAQAssets
         : pseudoAssets;
-      const file = Object.hasOwn(artwork, kind) && artwork[kind];
+      const file = Object.prototype.hasOwnProperty.call(artwork, kind) && artwork[kind];
       if (file) node.style.setProperty('--tdb-pseudo-artwork', 'url("' + base + file + '")');
       return;
     }
@@ -3310,7 +3310,7 @@ function prepareLazyIconMasks() {
       )
         return;
       const platform = node.dataset.tdbLazyPlatform || 'google';
-      const file = Object.hasOwn(assets, platform) && assets[platform];
+      const file = Object.prototype.hasOwnProperty.call(assets, platform) && assets[platform];
       if (!file) return;
       if (node.tagName === 'IMG') {
         if (!node.hasAttribute('src')) node.src = base + file;

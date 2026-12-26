@@ -210,3 +210,23 @@ test('unmatched profiles, preview and countdown-only pages never load a portrait
     } finally {h.close();}
   }
 });
+test('countdown mounts and settles on older Safari without replaceChildren or Array.at', () => {
+  const h = setup();
+  try {
+    const w = h.w;
+    w.Element.prototype.replaceChildren = undefined;
+    w.Array.prototype.at = undefined;
+    delete w.TDBNativeTicker;
+    w.TDBMotion.reduced = { matches: true, addEventListener() {}, removeEventListener() {} };
+    w.eval(read('dist/tdb-ticker.js'));
+    const slot = w.document.createElement('span');
+    slot.textContent = '00';
+    const ticker = w.TDBNativeTicker.mount(slot);
+    ticker.update('01');
+    assert.equal(slot.textContent, '01');
+    ticker.sequence(['02', '03']);
+    assert.equal(slot.textContent, '03');
+    ticker.destroy();
+    assert.equal(slot.textContent, '03');
+  } finally { h.close(); }
+});

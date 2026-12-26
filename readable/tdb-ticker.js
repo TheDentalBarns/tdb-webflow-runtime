@@ -3,6 +3,11 @@
   'use strict';
   if (window.TDBNativeTicker) return;
   const instances = new WeakMap();
+  // iPadOS 14 supports append but not replaceChildren.
+  function setChildren(parent, ...nodes) {
+    parent.textContent = '';
+    parent.append(...nodes);
+  }
   function mount(slot, options = {}) {
     if (instances.has(slot)) return instances.get(slot);
     const motion = window.TDBMotion.reduced;
@@ -33,7 +38,7 @@
     };
     const value = authoredValue || make(valueClass);
     paint(value, text);
-    if (!authoredValue) slot.replaceChildren(value);
+    if (!authoredValue) setChildren(slot, value);
     if (authoredIncoming) authoredIncoming.setAttribute('aria-hidden', 'true');
 
     function settle() {
@@ -110,9 +115,9 @@
       settle();
       const rows = [text];
       for (const next of values.map(String))
-        if (normalize(next) !== normalize(rows.at(-1))) rows.push(next);
+        if (normalize(next) !== normalize(rows[rows.length - 1])) rows.push(next);
       if (rows.length === 1) return;
-      text = rows.at(-1);
+      text = rows[rows.length - 1];
       if (!animate || motion.matches || !value.animate || !slot.isConnected || rows.length > 32) {
         paint(value, text);
         return;
@@ -123,7 +128,8 @@
       track.setAttribute('aria-hidden', 'true');
       track.style.height = '100%';
       const down = direction < 0;
-      track.replaceChildren(
+      setChildren(
+        track,
         ...(down ? [...rows].reverse() : rows).map((label) => {
           const row = make(valueClass);
           paint(row, label);
@@ -168,7 +174,7 @@
         disposed = true;
         motion.removeEventListener('change', onMotion);
         // Keep the settled number; never rewind to the understated initial value.
-        slot.replaceChildren(...originalNodes);
+        setChildren(slot, ...originalNodes);
         if (authoredValue) paint(authoredValue, text);
         else if (slot.children.length === 1) paint(slot.firstElementChild, text);
         else paint(slot, text);
