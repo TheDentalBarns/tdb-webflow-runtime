@@ -254,7 +254,7 @@
           portraits.length > 0 &&
           shell.dataset.signaturePractitioner === signatureProfile.slug &&
           !preview &&
-          !Object.hasOwn(overrides, 'nextSlot'),
+          !Object.prototype.hasOwnProperty.call(overrides, 'nextSlot'),
       );
       // Keep the image on its slide (including Swiper loop copies) throughout a drag.
       button.toggleAttribute('data-practitioner', named);
@@ -497,6 +497,8 @@
           wrapperClass: 'tdb-announcement-track',
           slideClass: 'tdb-announcement-panel',
           slidesPerView: 1,
+          // A fractional viewport can expose the next loop copy at rest.
+          spaceBetween: singleMessage ? 0 : 4,
           loop: !singleMessage,
           speed: reduceMotion() ? 0 : window.TDBMotion.defaults.base,
           threshold: 10,

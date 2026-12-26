@@ -162,11 +162,13 @@ test('the Signature banner displays its campaign CMS heading and otherwise uses 
 test('the shared shell shows the matched practitioner only for a real future Signature slot', async () => {
   const h = setup();
   try {
+    h.w.Object.hasOwn = undefined; // Older Safari
     h.shell.dataset.signaturePractitioner = 'dr-keely-thorne';
     const api = h.mount(); await tick(); await tick();
     const button = h.shell.querySelector('.tdb-announcement');
     const portrait = button.querySelector('.tdb-announcement-portrait');
     const name = button.querySelector('.tdb-announcement-name');
+    assert.equal(h.options.spaceBetween, 4);
     assert.match(portrait.src, /^data:image\/webp;base64,/);
     assert.equal(portrait.hidden, false);
     assert.equal(name.textContent, 'Dr Keely Thorne');

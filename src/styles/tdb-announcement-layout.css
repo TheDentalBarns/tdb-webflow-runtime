@@ -67,13 +67,11 @@
   .tdb-announcement[data-practitioner] .tdb-announcement-detail { font-size: 13px; }
   .tdb-announcement-name::before { margin-inline: 5px; }
   .tdb-announcement[data-practitioner] .tdb-announcement-slot { padding-left: 11px; }
-}
-@media (max-width: 359px) {
-  .tdb-announcement[data-practitioner] [data-message="smile"] .tdb-announcement-title { font-size: 11px; }
+  .tdb-announcement [data-message="smile"] .tdb-announcement-title { font-size: 11px; }
 }
 @media (max-width: 355px) {
-  [data-tdb-announcement-lazy] .tdb-announcement[data-practitioner] { --control-size: 36px; --control-gap: 6px; gap: 6px; padding-inline: 2%; }
-  .tdb-announcement[data-practitioner] .tdb-announcement-circle {
+  [data-tdb-announcement-lazy] .tdb-announcement { --control-size: 36px; --control-gap: 6px; gap: 6px; padding-inline: 2%; }
+  [data-tdb-announcement-lazy] .tdb-announcement-circle {
     width: 36px;
     height: 36px;
     flex-basis: 36px;

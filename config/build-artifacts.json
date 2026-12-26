@@ -7,10 +7,10 @@
       "sources": [
         "src/banner/announcement.js"
       ],
-      "sha256": "ff80ea8e6680bdcac519d89369faa14db8062e872dd8916cabab9b1d2e2592fb",
-      "raw": 15940,
-      "gzip": 7361,
-      "brotli": 6426
+      "sha256": "1ed1e39017b441768097a9bd3b91515525f83bbe7c26c265fc80a914ec8c27bd",
+      "raw": 15982,
+      "gzip": 7388,
+      "brotli": 6438
     },
     "dist/tdb-attribution.min.js": {
       "sources": [
