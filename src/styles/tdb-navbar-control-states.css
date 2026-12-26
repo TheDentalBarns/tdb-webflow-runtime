@@ -5,3 +5,11 @@
 @media (max-width:991px){[data-tdb-navbar-native] .navbar10_dropdown-list.w--open{opacity:1;transform:translateY(0)}[data-tdb-navbar-native] .accordion-spacer[data-tdb-expanded="true"]{height:20px}}
 @media (max-width:767px){[data-tdb-navbar-native] :is(.tdb-nav-bar-glass.is-nav-solid,.navbar10_menu.is-menu-solid)[data-tdb-nav-blur-idle]{-webkit-backdrop-filter:none !important;backdrop-filter:none !important}}
 [data-tdb-navbar-native]:not([data-tdb-nav-enhanced]) :is(.navbar10_menu-left,.navbar10_menu-right){opacity:1!important;transform:none!important}
+
+/* Match the full-width Designer divider when inset is unavailable. */
+@supports not (inset: 0) {
+  .navbar10_component .navbar_line {
+    left: 0;
+    right: 0;
+  }
+}

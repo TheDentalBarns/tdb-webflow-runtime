@@ -478,6 +478,14 @@ html[data-tdb-control-motion] [data-tdb-price-section][data-tdb-disclosure-item]
 @media (max-width:767px){[data-tdb-navbar-native] :is(.tdb-nav-bar-glass.is-nav-solid,.navbar10_menu.is-menu-solid)[data-tdb-nav-blur-idle]{-webkit-backdrop-filter:none !important;backdrop-filter:none !important}}
 [data-tdb-navbar-native]:not([data-tdb-nav-enhanced]) :is(.navbar10_menu-left,.navbar10_menu-right){opacity:1!important;transform:none!important}
 
+/* Match the full-width Designer divider when inset is unavailable. */
+@supports not (inset: 0) {
+  .navbar10_component .navbar_line {
+    left: 0;
+    right: 0;
+  }
+}
+
 /* Essential control states; no animation definitions. */
 
 

@@ -329,3 +329,11 @@
     font-size: 1.1rem;
   }
 }
+
+/* Older WebKit lacks the page's overflow clip. Keep neighbouring cards
+   visible across the section without widening the document. */
+@supports not (overflow: clip) {
+  .section_google-reviews {
+    overflow: hidden;
+  }
+}
